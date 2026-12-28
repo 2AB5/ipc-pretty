@@ -1,0 +1,34 @@
+different LGA-14_3x2.5mm_P0.5mm_LayoutBorder3x4y 8 of 14 pads, first 1: (-1.1625, -0.75, 0.625, 0.4) KiCad (-1.1625, -0.75, 0.223223, 0.223223) 
+different QFN-12-1EP_3x3mm_P0.5mm_EP1.65x1.65mm 12 of 13 pads, first 1: (-1.45, -0.5, 0.85, 0.25) KiCad (-1.4625, -0.5, 0.825, 0.25) heel_reduction
+different QFN-16-1EP_3x3mm_P0.5mm_EP1.9x1.9mm 16 of 17 pads, first 1: (-1.5, -0.75, 0.7, 0.25) KiCad (-1.5125, -0.75, 0.675, 0.25) heel_reduction
+skipped   QFN-16-1EP_4x4mm_P0.65mm_EP2.7x2.7mm_PullBack
+different QFN-20-1EP_3x3mm_P0.45mm_EP1.6x1.6mm 8 of 21 pads, first 1: (-1.505, -0.9, 0.74, 0.25) KiCad (-1.45, -0.9, 0.143934, 0.143934) corner
+different QFN-24-1EP_3x3mm_P0.4mm_EP1.75x1.6mm 8 of 25 pads, first 1: (-1.5425, -1.0, 0.665, 0.2) KiCad (-1.5, -1.0, 0.115147, 0.115147) corner
+different QFN-24-1EP_5x5mm_P0.65mm_EP3.2x3.2mm 8 of 25 pads, first 1: (-2.38, -1.625, 0.99, 0.3) KiCad (-2.3625, -1.625, 0.193934, 0.193934) corner
+different QFN-28-1EP_4x4mm_P0.45mm_EP2.4x2.4mm 8 of 29 pads, first 1: (-1.9675, -1.35, 0.765, 0.25) KiCad (-1.95, -1.35, 0.179289, 0.179289) corner
+different QFN-28_4x4mm_P0.5mm 8 of 28 pads, first 1: (-2.055, -1.5, 0.64, 0.25) KiCad (-1.9975, -1.5, 0.136863, 0.136863) edge_heel_reduction corner
+different QFN-32-1EP_4x4mm_P0.4mm_EP2.65x2.65mm 8 of 33 pads, first 1: (-1.98, -1.4, 0.74, 0.2) KiCad (-1.95, -1.4, 0.129289, 0.129289) corner
+different QFN-40-1EP_5x5mm_P0.4mm_EP3.6x3.6mm 8 of 41 pads, first 1: (-2.4425, -1.8, 0.815, 0.25) KiCad (-2.4375, -1.8, 0.825, 0.25) corner
+different QFN-44-1EP_8x8mm_P0.65mm_EP6.45x6.45mm 8 of 45 pads, first 1: (-3.9425, -3.25, 0.815, 0.35) KiCad (-3.9375, -3.25, 0.825, 0.35) corner
+different QFN-64-1EP_9x9mm_P0.5mm_EP7.5x7.5mm 8 of 65 pads, first 1: (-4.4175, -3.75, 0.865, 0.25) KiCad (-4.4125, -3.75, 0.179289, 0.179289) corner
+different QFN-64-1EP_9x9mm_P0.5mm_EP5.45x5.45mm 8 of 65 pads, first 1: (-4.4425, -3.75, 0.865, 0.3) KiCad (-4.4375, -3.75, 0.875, 0.3) corner
+different OnSemi_VCT-28_3.5x3.5mm_P0.4mm 8 of 28 pads, first 1: (-1.755, -1.2, 0.69, 0.2) KiCad (-1.7375, -1.2, 0.13636, 0.13636) edge_heel_reduction corner
+different Texas_X2QFN-12_1.6x1.6mm_P0.4mm 12 of 12 pads, first 1: (-0.7, -0.2, 0.9, 0.2) KiCad (-0.725, -0.2, 0.85, 0.2) heel_reduction corner
+skipped   TQFN-24-1EP_4x4mm_P0.5mm_EP2.8x2.8mm_PullBack
+different UQFN-10_1.3x1.8mm_P0.4mm 10 of 10 pads, first 1: (-0.55, -0.2, 0.9, 0.2) KiCad (-0.6, -0.2, 0.8, 0.2) heel_reduction
+different UQFN-10_1.6x2.1mm_P0.5mm 4 of 10 pads, first 1: (-0.625, -0.25, 1.05, 0.25) KiCad (-0.675, -0.25, 0.95, 0.25) 
+different VQFN-16-1EP_3x3mm_P0.5mm_EP1.68x1.68mm 16 of 17 pads, first 1: (-1.4575, -0.75, 0.835, 0.25) KiCad (-1.4625, -0.75, 0.825, 0.25) heel_reduction
+different VQFN-20-1EP_3x3mm_P0.4mm_EP1.7x1.7mm 8 of 21 pads, first 1: (-1.45, -0.8, 0.8, 0.2) KiCad (-1.45, -0.8, 0.143431, 0.143431) 
+different VQFN-20-1EP_3x3mm_P0.45mm_EP1.55x1.55mm 8 of 21 pads, first 1: (-1.505, -0.9, 0.74, 0.25) KiCad (-1.45, -0.9, 0.143934, 0.143934) corner
+different VQFN-24-1EP_4x4mm_P0.5mm_EP2.45x2.45mm 24 of 25 pads, first 1: (-1.9375, -1.25, 0.875, 0.25) KiCad (-1.9875, -1.25, 0.775, 0.25) heel_reduction
+different VQFN-28-1EP_4x4mm_P0.45mm_EP2.4x2.4mm 8 of 29 pads, first 1: (-1.9675, -1.35, 0.765, 0.25) KiCad (-1.95, -1.35, 0.8, 0.25) corner
+different WQFN-24-1EP_4x4mm_P0.5mm_EP2.45x2.45mm 8 of 25 pads, first 1: (-1.9425, -1.25, 0.865, 0.3) KiCad (-1.9375, -1.25, 0.875, 0.3) corner
+skipped   WSON-6-1EP_2x2mm_P0.65mm_EP1x1.6mm
+skipped   WSON-8-1EP_4x4mm_P0.8mm_EP2.2x3mm
+nolead: {'not in the library': 52, 'identical': 175, 'different': 23, 'other dimension style': 4}
+nolead: paste coverage difference, median 0.0%, max 1.8%
+different MSOP-16-1EP_3x4mm_P0.5mm_EP1.65x2.85mm 1 of 17 pads, first 17: (0.0, 0.0, 1.651, 2.845) KiCad (0.0, 0.0, 1.65, 2.85) 
+refused   VSSOP-10_3x3mm_P0.5mm - span_x is required when that direction has pins
+gullwing: {'identical': 152, 'not in the library': 43, 'different': 1, 'refused': 1}
+gullwing: paste coverage difference, median 0.2%, max 1.2%
+chip: {'identical': 46}
