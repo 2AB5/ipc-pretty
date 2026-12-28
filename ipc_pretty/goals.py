@@ -1,0 +1,60 @@
+"""Solder fillet goals per lead style and density level (IPC-7351B values)."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from enum import Enum
+
+
+class Density(Enum):
+    MOST = "M"      # level A: largest pads
+    NOMINAL = "N"
+    LEAST = "L"     # level C: smallest pads
+
+
+@dataclass(frozen=True)
+class Goals:
+    toe: float
+    heel: float
+    side: float
+    courtyard: float
+    grid: float = 0.05
+
+
+def _row(m, n, l, grid=0.05):
+    return {d: Goals(*v, grid=grid) for d, v in zip(Density, (m, n, l))}
+
+
+#                 toe   heel  side  courtyard
+TABLE = {
+    "gullwing": _row((0.55, 0.45, 0.05, 0.50),
+                     (0.35, 0.35, 0.03, 0.25),
+                     (0.15, 0.25, 0.01, 0.10)),
+    "gullwing_fine": _row((0.55, 0.45, 0.01, 0.50),
+                          (0.35, 0.35, -0.02, 0.25),
+                          (0.15, 0.25, -0.04, 0.10)),
+    "nolead": _row((0.40, 0.00, -0.04, 0.50),
+                   (0.30, 0.00, -0.04, 0.25),
+                   (0.20, 0.00, -0.04, 0.10)),
+    # Terminals set back from the body edge: no side wall to wet, so hardly any fillet.
+    "nolead_setback": _row((0.05, 0.05, 0.05, 0.50),
+                           (0.00, 0.00, 0.00, 0.25),
+                           (-0.05, -0.05, -0.05, 0.10)),
+    "chip": _row((0.55, 0.00, 0.05, 0.50),
+                 (0.35, 0.00, 0.00, 0.25),
+                 (0.15, 0.00, -0.05, 0.10)),
+    # Leads bent in under a molded body: SMA, SMB and SMC diodes, tantalum capacitors. The bend, which
+    # IPC calls the heel, is on the outside here, so IPC's heel goal is in the toe column.
+    "molded": _row((0.80, 0.25, 0.01, 0.50),
+                   (0.50, 0.15, -0.05, 0.25),
+                   (0.20, 0.07, -0.10, 0.10)),
+    "chip_small": _row((0.30, 0.00, 0.05, 0.20),
+                       (0.20, 0.00, 0.00, 0.15),
+                       (0.10, 0.00, -0.05, 0.10), grid=0.02),
+}
+
+FINE_PITCH = 0.625
+SMALL_CHIP_LENGTH = 1.6
+
+
+def goals_for(style: str, density: Density = Density.NOMINAL) -> Goals:
+    return TABLE[style][Density(density)]
