@@ -1,0 +1,71 @@
+# Notes
+
+## Choices made here
+
+- Fab tolerance 0.10 mm and placement 0.05 mm by default (`Process`), same as KiCad's defaults.
+- Z, G and X are each rounded to the nearest 0.05 mm (0.02 mm for chips under 1608/0603).
+- M = Most = largest pads; L = Least = smallest pads.
+- Perimeter pads keep 0.20 mm to an exposed pad by trimming the heel. The toe never moves.
+- Courtyard uses the maximum body. KiCad's library uses the nominal body, so ours can be larger.
+- Pads closer than 0.15 mm raise a warning; nothing is changed silently.
+- Where adjacent rows come within 0.15 mm at a corner, the end pads lose some heel. KiCad cuts a
+  chamfer instead, or leaves the smaller gap.
+- Exposed pad paste: 65% coverage, split into windows of up to 1.3 mm of pad each.
+- Thermal vias: 0.3 mm drill and 0.6 mm copper by default, spread evenly. A new KiCad board
+  rejects smaller holes until its minimum is lowered. They carry the exposed pad's
+  number, and a copper area of the same size is added on the back. Vias under paste should be filled or
+  plugged, so those give a warning.
+- Silkscreen stays 0.20 mm from copper. The pin 1 arrow can stick out of the courtyard on tight parts.
+- The window works in mm, mil or inch. Footprint names and files stay in mm, as in KiCad.
+- The window can change these clearances, and can take the maker's recommended pads. Those are used as
+  given: tight gaps raise a warning, nothing is trimmed.
+- Diodes, LEDs and tantalum capacitors get a silkscreen bracket around pad 1 and a bevelled corner on the
+  fab layer, as in KiCad's library. Pad 1 is the cathode, or the positive end of a capacitor.
+- Leads bent in under the body (SMA, tantalum) have IPC's heel on the outside. The tantalum pads match the
+  land table in KEMET's T491 datasheet at all three densities.
+- M and L footprints get `_M` or `_L` on the name.
+
+## Comparison with KiCad's library
+
+    git clone --depth 1 https://github.com/pointhi/kicad-footprint-generator
+    git clone --depth 1 https://github.com/KiCad/kicad-footprints
+    git clone --depth 1 -b 5.1.6 https://github.com/KiCad/kicad-footprints kicad-footprints-5.1.6
+    pip install pyyaml
+    python tools/compare_footprints.py kicad-footprint-generator kicad-footprints kicad-footprints-5.1.6 out
+
+Uses the input dimensions of KiCad's generator and compares every pad with the published footprint.
+373 are identical and 24 differ; `results/footprints.txt` lists them. Chips are compared with 5.1.6, because
+the chip library was later rebuilt from other dimensions.
+
+The pad sizes listed for KiCad in `results/` come from KiCad's footprint library (CC BY-SA 4.0).
+
+## Common packages
+
+    python tools/common_packages.py <kicad footprints folder>
+
+compares 88 common packages, built from JEDEC limits, with KiCad's library; the output is in
+`results/common.txt`. Loose lead tolerances give long pads: SC-70 is 0.2 mm longer at the heel than
+KiCad's, which starts from a tighter drawing.
+
+## KiCad 8, 9 and 10
+
+699 generated footprints load in 8.0.9, 9.0.9 and 10.0.9 with every pad unchanged. The design rule check
+is clean for 696 of them at 0.09 mm clearance; the other 3 have vias too close together, which the tool
+warns about. With KiCad's default 0.2 mm clearance, fine-pitch parts are reported.
+
+## Real parts
+
+    python tools/compare_vendor.py
+
+compares 23 TI, ADI and MACOM packages with the makers' own land patterns; the output is
+in `results/vendor.txt`. No-lead makers print shorter toes than IPC nominal, so `--density L` is the
+closest match there. On SOIC the heel is much longer than TI's, because IPC allows for the whole
+0.4 to 1.27 mm lead length range.
+
+For set-back terminals, IPC gives pads that stay near the terminal. MACOM's MAAM-011324 datasheet
+draws pads about 0.45 mm longer at each end, so follow the datasheet if you need that part's RF layout.
+
+## Not covered yet
+
+SOT-specific rules, BGA, DPAK, J-lead, 3D models.
+KiCad's library is nominal density, so M and L are checked by hand calculation and, for tantalum, with KEMET.

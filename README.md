@@ -1,1 +1,38 @@
 # ipc-pretty
+
+Makes KiCad footprints from datasheet dimensions, using the IPC-7351B equations.
+
+![The ipc-pretty window](docs/window.png)
+
+Supports QFN, DFN, SOIC, SSOP, TSSOP, QFP, chip parts, LEDs, molded diodes (SMA, SMB, SOD-123) and tantalum capacitors.
+The footprints work in KiCad 8, 9, 10 and 11.
+
+## Use it
+
+Download `ipc-pretty-window.zip` from the [releases page](https://github.com/2AB5/ipc-pretty/releases), unzip it and double-click `ipc-pretty.pyw`.
+You need Python 3.9 or newer (on Linux also `python3-tk`).
+
+1. Pick a package and type the dimensions from the datasheet.
+2. Check the preview and the warnings.
+3. Save into a `.pretty` folder, and add that folder in KiCad under Preferences > Manage Footprint Libraries.
+
+## Command line
+
+    python -m ipc_pretty qfn --body 2.9:3.1 --pins 4x4 --pitch 0.5 --lead-len 0.3:0.5 --lead-width 0.18:0.30 --ep 1.7 --out my.pretty
+
+Dimensions are min:max in mm. `python -m ipc_pretty --help` lists the packages.
+
+## KiCad 11 wizard
+
+Unzip `ipc-pretty-kicad11.zip` into `Documents\KiCad\11.0\plugins`, turn on the KiCad API in Preferences > Plugins and restart.
+The packages are then under File > Create Footprint in the Footprint Editor.
+Tested on 11.0.0-rc1 on Linux only.
+
+## Accuracy
+
+The pads were compared with KiCad's own library and with drawings from TI, ADI, MACOM and KEMET. See [docs/NOTES.md](docs/NOTES.md).
+Check every footprint against the datasheet before you order boards.
+
+## Licence
+
+[MIT](LICENSE)
