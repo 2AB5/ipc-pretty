@@ -77,6 +77,7 @@ def _parser() -> argparse.ArgumentParser:
 
     parser = argparse.ArgumentParser(prog="ipc-pretty", description="IPC-7351B footprints for KiCad")
     sub = parser.add_subparsers(dest="family", required=True)
+    sub.add_parser("gui", help="open the window")
     q = sub.add_parser("qfn", parents=[leads, common], description=DIMS, help="QFN, or DFN with --pins 0xN")
     q.add_argument("--pins", type=pair(int), required=True, metavar="XxY", help=PER_SIDE)
     q.add_argument("--setback", type=dim, help="body edge to terminal, for pull-back parts")
@@ -132,6 +133,12 @@ def _make(a):
 def main(argv=None) -> int:
     parser = _parser()
     a = parser.parse_args(argv)
+    if a.family == "gui":
+        try:
+            from .gui import main as window
+        except ImportError:
+            parser.exit(1, "error: this Python has no Tk; on Linux install python3-tk\n")
+        return window()
     try:
         fp = _make(a)
         path = save(fp, a.out, overwrite=a.force)
