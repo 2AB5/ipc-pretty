@@ -1,6 +1,7 @@
 import re
 import pytest
 from ipc_pretty import Density, Dim, MakerPads, Rules, Vias, chip_part, dumps, molded_part, qfn, qfp, save, soic
+from ipc_pretty.__main__ import main
 
 QFN16 = dict(body_x=Dim(2.9, 3.1), body_y=Dim(2.9, 3.1), lead_len=Dim(.3, .5),
              lead_width=Dim(.18, .30), pitch=.5, pins_x=4, pins_y=4, ep=(1.7, 1.7))
@@ -110,6 +111,16 @@ def test_bad_inputs(change):
     with pytest.raises(ValueError): qfn(**{**QFN16, **change})
 
 
+def test_command_line(tmp_path, capsys):
+    args = ["qfn", "--body", "2.9:3.1", "--pins", "4", "--pitch", "0.5", "--lead-len", "0.3:0.5",
+            "--lead-width", "0.24+-0.06", "--ep", "1.7", "--out", str(tmp_path)]
+    assert main(args) == 0
+    written = tmp_path / "QFN-16-1EP_3x3mm_P0.5mm_EP1.7x1.7mm.kicad_mod"
+    assert written.read_text() == dumps(qfn(**QFN16))
+    with pytest.raises(SystemExit) as e: main(args)
+    assert e.value.code == 1
+
+
 def test_corner_pads_never_touch():
     # 28 pins on 4 x 4 mm without an exposed pad: full-length end pads would overlap.
     fp = qfn(Dim.exact(4), Dim.exact(4), Dim(.4, .6), Dim(.18, .30), .5, 7, 7)
@@ -152,6 +163,17 @@ def test_chip():
     (qfp, LQFP48, dict(pins_x=0)), (chip_part, CHIP0603, dict(prefix="Q"))])
 def test_bad_inputs_other_families(make, part, change):
     with pytest.raises(ValueError): make(**{**part, **change})
+
+
+@pytest.mark.parametrize("args,name", [
+    ("soic --body 3.8:4 --body-y 4.8:5 --span 5.8:6.2 --total-pins 8 --pitch 1.27 --lead-len 0.4:1.27 "
+     "--lead-width 0.31:0.51", "SOIC-8_3.9x4.9mm_P1.27mm"),
+    ("qfp --style LQFP --body 6.9:7.1 --span 8.8:9.2 --pins 12 --pitch 0.5 --lead-len 0.45:0.75 "
+     "--lead-width 0.17:0.27", "LQFP-48_7x7mm_P0.5mm"),
+    ("chip --prefix C --length 1.5:1.7 --width 0.7:0.9 --terminal 0.2:0.4", "C_0603_1608Metric")])
+def test_command_line_other_families(tmp_path, args, name):
+    assert main([*args.split(), "--out", str(tmp_path)]) == 0
+    assert (tmp_path / f"{name}.kicad_mod").exists()
 
 
 @pytest.mark.parametrize("make,part", PARTS)
@@ -218,6 +240,17 @@ def test_bad_inputs_irregular_parts(make, part, change):
     with pytest.raises(ValueError): make(**{**part, **change})
 
 
+def test_command_line_irregular(tmp_path):
+    args = ("qfn --body 3.35:3.65 --body-y 3.85:4.15 --pins 2x6 --pitch 0.5 --pitch-x 1.5 --pin1-top "
+            "--lead-len 0.3:0.5 --lead-width 0.18:0.30 --ep 2.05x2.55 --setback 0 --name a")
+    assert main([*args.split(), "--out", str(tmp_path)]) == 0
+    args = ("soic --style SOT-23 --body 1.5:1.7 --body-y 2.8:3.0 --span 2.6:3.0 --total-pins 6 --omit 5 --pitch 0.95 "
+            "--lead-len 0.3:0.6 --lead-width 0.3:0.5 --name b")
+    assert main([*args.split(), "--out", str(tmp_path)]) == 0
+    assert (tmp_path / "a.kicad_mod").read_text() == dumps(qfn(**RGY16, name="a"))
+    assert (tmp_path / "b.kicad_mod").read_text() == dumps(soic(**SOT235, name="b"))
+
+
 def test_thermal_vias():
     fp = qfn(**{**QFN16, "ep": (1.68, 1.68)}, vias=Vias(3, 2, .2, .5))
     holes = [q for q in fp.pads if q.drill]
@@ -254,6 +287,14 @@ def test_vias_warn_about_paste_and_close_holes():
     ((1.68, 1.68), Vias(9, 9))])
 def test_bad_vias(ep, vias):
     with pytest.raises(ValueError): qfn(**{**QFN16, "ep": ep}, vias=vias)
+
+
+def test_command_line_vias(tmp_path):
+    args = ("qfn --body 2.9:3.1 --pins 4x4 --pitch 0.5 --lead-len 0.3:0.5 --lead-width 0.18:0.30 --ep 1.68 "
+            "--vias 2x2 --via-drill 0.25 --via-pitch 0.8 --name v")
+    assert main([*args.split(), "--out", str(tmp_path)]) == 0
+    assert (tmp_path / "v.kicad_mod").read_text() == dumps(
+        qfn(**{**QFN16, "ep": (1.68, 1.68)}, name="v", vias=Vias(2, 2, .25, .8)))
 
 
 def test_recommended_pads_warn_but_are_not_trimmed():

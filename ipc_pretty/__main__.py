@@ -1,0 +1,149 @@
+"""Command line: python -m ipc_pretty --help"""
+from __future__ import annotations
+
+import argparse
+import sys
+
+from .dims import Dim
+from .footprint import PASTE_COVERAGE, VIA_DRILL, Vias, CHIP_KINDS, MOLDED_KINDS, chip_part, molded_part, qfn, qfp, soic
+from .goals import Density
+from .kicad_mod import save
+
+
+def dim(text: str) -> Dim:
+    """2.9:3.1 (min:max), 2.9:3:3.1 (min:nominal:max), 3+-0.1, or 3 (exact)."""
+    try:
+        if "+-" in text:
+            nom, tol = map(float, text.split("+-"))
+            return Dim.pm(nom, tol)
+        v = [float(x) for x in text.split(":")]
+        if len(v) == 1:
+            return Dim.exact(v[0])
+        if len(v) == 2:
+            return Dim(*v)
+        lo, nom, hi = v
+        return Dim(lo, hi, nom)
+    except ValueError as e:
+        raise argparse.ArgumentTypeError(f"{text!r}: {e}") from None
+
+
+def pair(kind):
+    def parse(text: str):
+        try:
+            v = [kind(x) for x in text.lower().split("x")]
+            a, b = v * 2 if len(v) == 1 else v
+            return a, b
+        except ValueError:
+            raise argparse.ArgumentTypeError(f"{text!r}: expected one value or AxB") from None
+    return parse
+
+
+def numbers(text: str) -> tuple[int, ...]:
+    try:
+        return tuple(int(x) for x in text.split(","))
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r}: expected numbers such as 5 or 2,7") from None
+
+
+DIMS = "Dimensions in mm: 2.9:3.1 (min:max), 2.9:3:3.1 (min:nominal:max), 3+-0.1, or 3."
+PER_SIDE = "pins per top/bottom row x pins per left/right column, such as 4x4"
+
+
+def _parser() -> argparse.ArgumentParser:
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--height", type=float, help="largest body height, for the IPC name")
+    common.add_argument("--density", choices="MNL", default="N", help="M largest pads, N nominal, L smallest")
+    common.add_argument("--name", help="footprint name, instead of the KiCad-style one")
+    common.add_argument("--out", default="ipc.pretty", help="library folder (default: %(default)s)")
+    common.add_argument("--force", action="store_true", help="replace an existing file")
+
+    leads = argparse.ArgumentParser(add_help=False)
+    leads.add_argument("--body", type=dim, required=True, help="body size, or its width when --body-y is given")
+    leads.add_argument("--body-y", type=dim, help="body height when it differs from the width")
+    leads.add_argument("--pitch", type=float, required=True)
+    leads.add_argument("--lead-len", type=dim, required=True, help="part of the lead that is soldered")
+    leads.add_argument("--lead-width", type=dim, required=True)
+    leads.add_argument("--ep", type=pair(float), metavar="WxH", help="exposed pad size")
+    leads.add_argument("--ep-mask", type=pair(float), metavar="WxH",
+                       help="solder mask opening, when smaller than the exposed pad copper")
+    leads.add_argument("--vias", type=pair(int), metavar="XxY", help="thermal vias in the exposed pad, such as 3x3")
+    leads.add_argument("--via-drill", type=float, default=VIA_DRILL, help="hole diameter (default: %(default)s)")
+    leads.add_argument("--via-pitch", type=float, help="default: spread evenly over the pad")
+    leads.add_argument("--omit", type=numbers, default=(), metavar="N,N", help="positions that have no pin")
+    leads.add_argument("--keep-numbers", action="store_true",
+                       help="with --omit: leave gaps in the numbering instead of closing them up")
+    leads.add_argument("--paste-windows", type=pair(int), metavar="XxY", help="default: chosen from the pad size")
+    leads.add_argument("--paste-coverage", type=float, default=PASTE_COVERAGE, help="default: %(default)s")
+
+    parser = argparse.ArgumentParser(prog="ipc-pretty", description="IPC-7351B footprints for KiCad")
+    sub = parser.add_subparsers(dest="family", required=True)
+    q = sub.add_parser("qfn", parents=[leads, common], description=DIMS, help="QFN, or DFN with --pins 0xN")
+    q.add_argument("--pins", type=pair(int), required=True, metavar="XxY", help=PER_SIDE)
+    q.add_argument("--setback", type=dim, help="body edge to terminal, for pull-back parts")
+    q.add_argument("--pitch-x", type=float, help="pitch of the top and bottom rows when it differs")
+    q.add_argument("--pin1-top", action="store_true", help="pin 1 is the left pin of the top row")
+    q = sub.add_parser("soic", parents=[leads, common], description=DIMS, help="SOIC, SSOP, TSSOP, MSOP")
+    q.add_argument("--total-pins", type=int, required=True, help="all positions, including any in --omit")
+    q.add_argument("--span", type=dim, required=True, help="lead tip to lead tip")
+    q.add_argument("--style", default="SOIC", help="name prefix, such as TSSOP (default: %(default)s)")
+    q = sub.add_parser("qfp", parents=[leads, common], description=DIMS, help="QFP, LQFP, TQFP")
+    q.add_argument("--pins", type=pair(int), required=True, metavar="XxY", help=PER_SIDE)
+    q.add_argument("--span", type=dim, required=True, help="lead tip to lead tip, or its width with --span-y")
+    q.add_argument("--span-y", type=dim, help="lead span in height when it differs from the width")
+    q.add_argument("--style", default="QFP", help="name prefix, such as LQFP (default: %(default)s)")
+    q = sub.add_parser("chip", parents=[common], description=DIMS,
+                       help="chip resistor, capacitor, inductor, diode or LED")
+    q.add_argument("--prefix", choices=CHIP_KINDS, default="R", help="default: %(default)s")
+    q.add_argument("--length", type=dim, required=True)
+    q.add_argument("--width", type=dim, required=True)
+    q.add_argument("--terminal", type=dim, required=True, help="terminal length")
+    q = sub.add_parser("molded", parents=[common], description=DIMS, help="SMA or SOD-123 diode, tantalum capacitor")
+    q.add_argument("--prefix", choices=MOLDED_KINDS, default="D", help="D diode, CP capacitor (default: %(default)s)")
+    q.add_argument("--span", type=dim, required=True, help="length over the leads")
+    q.add_argument("--body", type=dim, required=True, help="body length without the leads")
+    q.add_argument("--body-y", type=dim, required=True, help="body width")
+    q.add_argument("--lead-len", type=dim, required=True)
+    q.add_argument("--lead-width", type=dim, required=True)
+    q.add_argument("--leads", choices=("molded", "gullwing"), default="molded",
+                   help="bent in under the body, or outward as on SOD-123 (default: %(default)s)")
+    q.add_argument("--style", default="", help="package for the name, such as SMA")
+    return parser
+
+
+def _make(a):
+    out = dict(height=a.height, density=Density(a.density), name=a.name)
+    if a.family == "chip":
+        return chip_part(a.length, a.width, terminal=a.terminal, prefix=a.prefix, **out)
+    if a.family == "molded":
+        return molded_part(a.span, a.body, a.body_y, a.lead_len, a.lead_width, prefix=a.prefix, leads=a.leads,
+                           style=a.style, **out)
+    out.update(ep=a.ep, ep_mask=a.ep_mask, vias=a.vias and Vias(*a.vias, a.via_drill, a.via_pitch),
+               omit=a.omit, keep_numbers=a.keep_numbers, paste_windows=a.paste_windows,
+               paste_coverage=a.paste_coverage)
+    body = a.body, a.body_y or a.body
+    lead = a.lead_len, a.lead_width, a.pitch
+    if a.family == "qfn":
+        return qfn(*body, *lead, *a.pins, setback=a.setback, pitch_x=a.pitch_x, pin1_top=a.pin1_top, **out)
+    if a.family == "soic":
+        return soic(*body, a.span, *lead, a.total_pins, style=a.style, **out)
+    return qfp(*body, a.span, a.span_y or a.span, *lead, *a.pins, style=a.style, **out)
+
+
+def main(argv=None) -> int:
+    parser = _parser()
+    a = parser.parse_args(argv)
+    try:
+        fp = _make(a)
+        path = save(fp, a.out, overwrite=a.force)
+    except FileExistsError as e:
+        parser.exit(1, f"error: {e}; use --force to replace it\n")
+    except ValueError as e:
+        parser.exit(1, f"error: {e}\n")
+    print(path)
+    for w in fp.warnings:
+        print("warning:", w, file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
