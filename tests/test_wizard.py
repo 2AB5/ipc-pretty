@@ -1,0 +1,84 @@
+"""The KiCad 11 wizard, run the way KiCad runs it."""
+import json, subprocess, sys, zipfile
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / "kicad_plugin"), str(ROOT / "tools")]
+import build_plugin, wizard  # noqa: E402
+
+PLUGIN = json.loads((ROOT / "kicad_plugin/plugin.json").read_text())
+FAMILIES = list(wizard.FAMILIES)
+
+
+def run(folder, family, *args):
+    action = next(a for a in PLUGIN["actions"] if a["identifier"] == family)
+    p = subprocess.run([sys.executable, str(folder / action["entrypoint"]), *args], capture_output=True, check=True)
+    return json.loads(p.stdout.decode("ascii"))
+
+
+def generate(family, **changes):
+    """Values as KiCad sends them: zero, false and empty ones are left out."""
+    sent = []
+    for p in wizard.FAMILIES[family][1]:
+        default = wizard.nm(p["default"]) if p["kind"] == "DISTANCE" else p["default"]
+        value = changes.get(p["key"], default)
+        sent.append({"identifier": p["key"], p["slot"]: {"value": value} if value else {}})
+    return wizard.generate(family, json.dumps({"parameters": sent}))
+
+
+def test_every_action_has_a_family():
+    assert [a["identifier"] for a in PLUGIN["actions"]] == FAMILIES
+    assert all(a["scopes"] == ["footprint_wizard"] for a in PLUGIN["actions"])
+    # KiCad 11.0.0-rc1 puts "args" before the script, so Python takes them as its own options.
+    assert not any("args" in a for a in PLUGIN["actions"])
+
+
+@pytest.mark.parametrize("family", FAMILIES)
+def test_installed_plugin_answers(family, tmp_path):
+    zipfile.ZipFile(build_plugin.build(tmp_path)).extractall(tmp_path)
+    info = run(tmp_path / "ipc-pretty", family, "--get-info", "--lang", "en")
+    assert info["meta"]["identifier"] == f"{PLUGIN['identifier']}.{family}"
+    params = json.dumps({"parameters": info["parameters"]})
+    answer = run(tmp_path / "ipc-pretty", family, "--generate", "--lang", "en", "--params", params)
+    assert answer["status"] == "WGS_OK"
+
+
+@pytest.mark.parametrize("family", FAMILIES)
+def test_pads_match_the_library(family):
+    fp = wizard.build(family, wizard.read_values(family, None))
+    pads = [i for i in generate(family)["content"]["definition"]["items"] if i["@type"].endswith(".Pad")]
+    assert [(p["number"], p["position"], p["padStack"]["copperLayers"][0]["size"]) for p in pads] == \
+        [(p.number, wizard.xy(p.x, p.y), wizard.xy(p.w, p.h)) for p in fp.pads]
+
+
+def test_value_left_out_by_kicad_means_zero():
+    assert generate("qfn", pins_x=0, ep_w=0, ep_h=0)["content"]["definition"]["id"]["entryName"].startswith("DFN-8_")
+
+
+def test_sot23_5():
+    d = generate("soic", style="SOT-23", pins=6, omit="5", pitch=950000)["content"]["definition"]
+    assert [i["number"] for i in d["items"] if i["@type"].endswith(".Pad")] == ["1", "2", "3", "4", "5"]
+
+
+def test_thermal_vias():
+    pads = [i for i in generate("qfn", vias_x=2, vias_y=3)["content"]["definition"]["items"] if i["@type"].endswith(".Pad")]
+    holes = [p for p in pads if p["type"] == "PT_PTH"]
+    assert len(holes) == 6 and {p["number"] for p in holes} == {"17"}
+    assert all(p["padStack"]["drill"]["diameter"] == {"xNm": 300000, "yNm": 300000} for p in holes)
+
+
+@pytest.mark.parametrize("family, changes, message", [
+    ("chip", {"length_min": 9_000_000}, "larger than the max"),
+    ("chip", {"terminal_min": 0}, "must be larger than 0"),
+    ("qfn", {"omit": "x"}, "use position numbers"),
+    ("qfn", {"mask_w": 1_000_000}, "both the width and the height"),
+    ("qfn", {"pitch": 0}, "positive pitch"),
+    ("qfn", {"vias_x": 2}, "the X and the Y count"),
+    ("soic", {"vias_x": 2, "vias_y": 2}, "need an exposed pad"),
+    ("soic", {"pins": 7}, "must be even"),
+])
+def test_bad_input_is_explained(family, changes, message):
+    answer = generate(family, **changes)
+    assert answer["status"] == "WGS_ERROR" and message in answer["errorMessage"]

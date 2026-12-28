@@ -1,0 +1,44 @@
+{
+    "$schema": "https://go.kicad.org/api/schemas/v1",
+    "identifier": "com.github.2ab5.ipc-pretty",
+    "name": "ipc-pretty",
+    "description": "IPC-7351B footprint wizards: enter datasheet dimensions, get a footprint",
+    "runtime": {"type": "python", "min_version": "3.9"},
+    "actions": [
+        {
+            "identifier": "qfn",
+            "scopes": ["footprint_wizard"],
+            "name": "IPC-7351 QFN / DFN",
+            "description": "QFN, DFN and SON, including pull-back terminals and uneven rows",
+            "entrypoint": "qfn.py"
+        },
+        {
+            "identifier": "soic",
+            "scopes": ["footprint_wizard"],
+            "name": "IPC-7351 SOIC / SSOP / TSSOP",
+            "description": "Gullwing leads on two sides, including SOT-23 style parts with missing pins",
+            "entrypoint": "soic.py"
+        },
+        {
+            "identifier": "qfp",
+            "scopes": ["footprint_wizard"],
+            "name": "IPC-7351 QFP",
+            "description": "Gullwing leads on four sides",
+            "entrypoint": "qfp.py"
+        },
+        {
+            "identifier": "chip",
+            "scopes": ["footprint_wizard"],
+            "name": "IPC-7351 Chip R / C / L / LED",
+            "description": "Two-terminal chip resistors, capacitors, inductors, diodes and LEDs",
+            "entrypoint": "chip.py"
+        },
+        {
+            "identifier": "molded",
+            "scopes": ["footprint_wizard"],
+            "name": "IPC-7351 Diode / tantalum",
+            "description": "Molded diodes and tantalum capacitors with a polarity mark",
+            "entrypoint": "molded.py"
+        }
+    ]
+}
