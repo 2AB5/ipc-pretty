@@ -1,5 +1,8 @@
+import re
+
 import pytest
 
+from ipc_pretty import step
 from ipc_pretty.forms import FAMILIES, build, defaults
 from ipc_pretty.model import Round
 
@@ -62,3 +65,12 @@ def test_every_lead_stands_on_its_pad(family):
             x, y = (sum(p[i] for p in low) / len(low) for i in (0, 1))
             return abs(x - q.x) < q.w / 2 and abs(y + q.y) < q.h / 2
         assert sum(map(inside, metal)) == 1, q
+
+
+def test_step_references_exist():
+    fp = build("bga", defaults("bga"))
+    text = step.dumps("it's \u00b5", fp.solids())
+    made = set(re.findall(r"^#(\d+)=", text, re.M))
+    assert set(re.findall(r"#(\d+)", text)) == made
+    assert text.count("MANIFOLD_SOLID_BREP") == len(fp.solids()) == text.count("STYLED_ITEM")
+    assert "'it''s \\X4\\000000B5\\X0\\'" in text and text.isascii()
