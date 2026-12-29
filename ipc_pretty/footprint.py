@@ -8,7 +8,7 @@ import math
 from dataclasses import dataclass, field, replace
 
 from .dims import Dim
-from .families import MakerPads, Pattern, Rules, chip, gullwing, nolead, two_lead
+from .families import MakerPads, Pattern, Rules, chip, gullwing, nolead, tabbed, two_lead
 from .goals import Density, Goals
 from .solver import Process, snap
 
@@ -246,6 +246,77 @@ def molded_part(span: Dim, body_x: Dim, body_y: Dim, lead_len: Dim, lead_width: 
     size = f"{body_x.nom:g}x{body_y.nom:g} mm body, {span.nom:g} mm over the leads"
     return _two_pads(p, name or auto + _suffix(density), f"Molded {tags}, {size}", tags, pad1, body_x, body_y,
                      density, ipc, rules)
+
+
+def tab_part(span: Dim, body_x: Dim, body_y: Dim, lead_len: Dim, lead_width: Dim, tab_len: Dim, tab_width: Dim,
+             tab_out: float, pitch: float, pins: int, *, omit: tuple[int, ...] = (), tab_number: int = 0,
+             joined: int = 0, style: str = "TO-252", vias: Vias | None = None, height: float | None = None,
+             paste_coverage: float = PASTE_COVERAGE, density: Density = Density.NOMINAL,
+             process: Process = Process(), goals: Goals | None = None, rules: Rules = Rules(),
+             maker: MakerPads | None = None, name: str | None = None) -> Footprint:
+    """SOT-223, SOT-89, DPAK, D2PAK: leads on the left, tab on the right, origin halfway along the span.
+
+    span         lead tips to the end of the tab
+    tab_len      soldered length of the tab, measured from its end
+    tab_out      how far the tab sticks out of the body
+    pins, omit   lead positions, and those without a lead, such as the cut middle lead of a DPAK
+    tab_number   0 takes the number of the joined lead or a single omitted lead, or else the one after the last
+    joined       the lead that runs on into the tab, such as 2 on SOT-89; its pad reaches the tab pad
+    """
+    density = Density(density)
+    if (pins - 1) * pitch + lead_width.max > body_y.max:
+        raise ValueError(f"{pins} leads at {pitch} mm pitch do not fit on a {body_y.nom:g} mm side")
+    leads_out = span.nom - body_x.nom - tab_out
+    if tab_out < 0 or leads_out <= 0:
+        raise ValueError("the overall length must be larger than the body plus the tab outside it")
+    if any(not 1 <= n <= pins for n in omit) or len(set(omit)) >= pins:
+        raise ValueError(f"omitted leads must be between 1 and {pins}, and at least one lead must stay")
+    if joined and (not 1 <= joined <= pins or joined in omit):
+        raise ValueError(f"the lead joined to the tab must be one of the leads, 1 to {pins}")
+    if tab_number < 0:
+        raise ValueError("the tab number cannot be negative")
+    p = tabbed(span, body_y, lead_len, lead_width, tab_len, tab_width, pitch, pins, density=density,
+               process=process, goals=goals, rules=rules, maker=maker)
+    pads = [Pad(str(n), -p.x.center, round((n - (pins + 1) / 2) * pitch, 6), p.x.length, p.x.X)
+            for n in range(1, pins + 1) if n not in omit]
+    number = str(tab_number or joined or (omit[0] if len(set(omit)) == 1 else pins + 1))
+    warnings, size, at = list(p.warnings), (p.tab.length, p.tab.X), p.tab.center
+    gap = min((math.hypot(max(at - size[0] / 2 - q.box[2], 0), max(abs(q.y) - (q.h + size[1]) / 2, 0))
+               for q in pads if q.number != str(joined)), default=math.inf)
+    if gap <= 0:
+        raise ValueError("the leads and the tab would share copper; check the lead and tab lengths")
+    if gap < rules.pad_gap - 1e-9:
+        warnings.append(f"only {gap:.3f} mm between the leads and the tab")
+    if joined:
+        i = next(i for i, q in enumerate(pads) if q.number == str(joined))
+        left, right = pads[i].box[0], at - size[0] / 2 + min(size[0] / 2, rules.corner_max)
+        pads[i] = replace(pads[i], number=number, x=round((left + right) / 2, 6), w=round(right - left, 6))
+    split = min(size) > 2 * MAX_PASTE_WINDOW
+    pads.append(Pad(number, at, 0, *size, layers=("F.Cu", "F.Mask") if split else COPPER))
+    windows = [Pad("", 0, 0, *size)]
+    if split:
+        windows, note = _paste_windows(size, None, paste_coverage)
+        pads += [replace(q, x=round(q.x + at, 6)) for q in windows]
+        warnings += note
+    if vias:
+        holes, note = _vias(number, size, vias, windows)
+        pads += [replace(q, x=round(q.x + at, 6)) for q in holes]
+        warnings += note
+    pads = _shaped(pads, rules)
+    middle = round((leads_out - tab_out) / 2, 4)
+    graphics = _silk([replace(q, x=q.x - middle) for q in pads], body_x, body_y, rules, pin1="left")
+    graphics += _fab(body_x.nom, body_y.nom)
+    graphics = [replace(g, points=tuple((round(x + middle, 4), y) for x, y in g.points)) for g in graphics]
+    if tab_out:
+        edge, end, half = middle + body_x.nom / 2, span.nom / 2, tab_width.nom / 2
+        graphics.append(Poly("F.Fab", FAB_WIDTH, tuple((round(x, 4), round(y, 4)) for x, y in (
+            (edge, -half), (end, -half), (end, half), (edge, half)))))
+    count = pins - len(set(omit))
+    auto = f"{style}-{count}_TabPin{number}{'_ThermalVias' if vias else ''}{_suffix(density)}"
+    ipc = height and ipc_name("SOT" if style.upper().startswith("SOT") else "TO", pitch, (span.nom,), height,
+                              count + 1, density)
+    descr = f"{style}, {count} leads and a tab, {body_x.nom:g}x{body_y.nom:g} mm body, {pitch:g} mm pitch"
+    return _finish(p, name or auto, descr, style, pads, graphics, body_x, body_y, density, ipc, warnings)
 
 
 def _two_pads(p, name, descr, tags, pad1, body_x, body_y, density, ipc, rules) -> Footprint:

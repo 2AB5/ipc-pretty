@@ -29,10 +29,12 @@ class Rules:
 @dataclass(frozen=True)
 class MakerPads:
     """Pads from the datasheet's recommended layout."""
-    gap: float     # between the inner edges of the left and right pads
-    length: float
-    width: float
+    gap: float = 0     # between the inner edges of the left and right pads
+    length: float = 0
+    width: float = 0
     gap_y: float | None = None  # the same for the top and bottom rows, when it differs
+    tab_length: float = 0
+    tab_width: float = 0
 
     def land(self, axis: str) -> Land:
         gap = self.gap_y if axis == "y" and self.gap_y is not None else self.gap
@@ -43,7 +45,10 @@ class MakerPads:
 
 @dataclass
 class Pattern:
-    """`x` is the land for the left/right columns, `y` for the top/bottom rows."""
+    """`x` is the land for the left/right columns, `y` for the top/bottom rows.
+
+    Parts with a tab have their leads on the left of `x` and the tab on the right of `tab`.
+    """
     goals: Goals
     x: Land | None = None
     y: Land | None = None
@@ -52,6 +57,7 @@ class Pattern:
     courtyard: tuple[float, float] = (0.0, 0.0)
     warnings: list[str] = field(default_factory=list)
     maker: bool = False
+    tab: Land | None = None
 
 
 def chip(length: Dim, width: Dim, *, terminal: Dim | None = None, gap: Dim | None = None,
@@ -112,6 +118,35 @@ def nolead(body_x: Dim, body_y: Dim, lead_len: Dim, lead_width: Dim, pitch: floa
     span_x, span_y = ((gap_from_lead_length(b, setback) if setback else b) for b in (body_x, body_y))
     return _perimeter(span_x, span_y, body_x, body_y, lead_len, lead_len_y or lead_len,
                       lead_width, pitch, pins_x, pins_y, ep, goals, process, rules, maker, pitch_x)
+
+
+def tabbed(span: Dim, body_y: Dim, lead_len: Dim, lead_width: Dim, tab_len: Dim, tab_width: Dim, pitch: float,
+           pins: int, *, density: Density = Density.NOMINAL, process: Process = Process(),
+           goals: Goals | None = None, rules: Rules = Rules(), maker: MakerPads | None = None) -> Pattern:
+    """SOT-223, DPAK, D2PAK: a row of leads on one side and a wide tab on the other.
+
+    `span` runs from the lead tips to the end of the tab. Both pads use the gullwing goals.
+    """
+    if pitch <= 0 or pins < 1:
+        raise ValueError("need a positive pitch and at least one lead")
+    goals = goals or goals_for("gullwing_fine" if pitch <= FINE_PITCH else "gullwing", density)
+    exact = solve(span, gap_from_lead_length(span, lead_len), lead_width, goals, process)
+    p = Pattern(goals, exact_x=exact, maker=bool(maker))
+    if maker:
+        if min(maker.gap, maker.length, maker.width, maker.tab_length, maker.tab_width) <= 0:
+            raise ValueError("the recommended pads need a gap, and a length and width for the leads and the tab")
+        z = round(maker.length + maker.gap + maker.tab_length, 6)
+        p.x = Land(z, round(z - 2 * maker.length, 6), maker.width)
+        p.tab = Land(z, round(z - 2 * maker.tab_length, 6), maker.tab_width)
+    else:
+        p.x = exact.rounded(goals.grid)
+        p.tab = solve(span, gap_from_lead_length(span, tab_len), tab_width, goals, process).rounded(goals.grid)
+    if pins > 1 and pitch - p.x.X < rules.pad_gap - 1e-9:
+        p.warnings.append(f"only {pitch - p.x.X:.3f} mm between pads")
+    excess = goals.courtyard if rules.courtyard is None else rules.courtyard
+    height = max(body_y.max, p.tab.X, (pins - 1) * pitch + p.x.X)
+    p.courtyard = (snap(p.x.Z + 2 * excess, 0.02), snap(height + 2 * excess, 0.02))
+    return p
 
 
 def _perimeter(span_x, span_y, body_x, body_y, len_x, len_y, width, pitch,
