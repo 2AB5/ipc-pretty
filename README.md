@@ -18,6 +18,16 @@ You need Python 3.9 or newer (on Linux also `python3-tk`).
 
 Keep **Save a 3D model too** ticked to get a simple STEP model with the same dimensions. It goes into a `.3dshapes` folder next to the library.
 
+## Density levels
+
+IPC-7351B has three pad sizes. Choose one under **Density**, or tick the box to save all three.
+
+| | Pads | Use it for |
+|---|---|---|
+| **M** (most) | largest | roomy boards, hand soldering, rough use |
+| **N** (nominal) | medium | most boards; this is the default |
+| **L** (least) | smallest | small, crowded boards |
+
 ## Check a footprint
 
 Got a footprint from somewhere else? Type the package dimensions, press **Check a footprint...** and pick its `.kicad_mod` file.

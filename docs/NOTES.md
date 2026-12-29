@@ -4,7 +4,6 @@
 
 - Fab tolerance 0.10 mm and placement 0.05 mm by default (`Process`), same as KiCad's defaults.
 - Z, G and X are each rounded to the nearest 0.05 mm (0.02 mm for chips under 1608/0603).
-- M = Most = largest pads; L = Least = smallest pads.
 - Perimeter pads keep 0.20 mm to an exposed pad by trimming the heel. The toe never moves.
 - Courtyard uses the maximum body. KiCad's library uses the nominal body, so ours can be larger.
 - Pads closer than 0.15 mm raise a warning; nothing is changed silently.
@@ -38,6 +37,20 @@
   in the folder of a KiCad project, the path starts at the project instead and can move with it.
 - The KiCad 11 wizard does not make 3D models.
 - M and L footprints get `_M` or `_L` on the name.
+
+## Density levels
+
+M, N and L (levels A, B and C in IPC-7351B) set how far a pad reaches past the lead, and the courtyard. For
+gullwing leads with more than 0.625 mm pitch, in mm:
+
+| | Toe | Heel | Side | Courtyard |
+|---|---|---|---|---|
+| M, most | 0.55 | 0.45 | 0.05 | 0.50 |
+| N, nominal | 0.35 | 0.35 | 0.03 | 0.25 |
+| L, least | 0.15 | 0.25 | 0.01 | 0.10 |
+
+The other lead types have their own rows in `ipc_pretty/goals.py`. In the window it is the Density list under the
+dimensions, and on the command line `--density M`.
 
 ## Comparison with KiCad's library
 
