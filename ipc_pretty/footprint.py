@@ -5,10 +5,11 @@ Coordinates follow KiCad: millimetres, origin at the package centre, y pointing 
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass, field, replace
 
 from .dims import Dim
-from .families import MakerPads, Pattern, Rules, chip, gullwing, nolead, tabbed, two_lead
+from .families import MakerPads, Pattern, Rules, ball_grid, chip, gullwing, nolead, tabbed, two_lead
 from .goals import Density, Goals
 from .solver import Process, snap
 
@@ -319,6 +320,77 @@ def tab_part(span: Dim, body_x: Dim, body_y: Dim, lead_len: Dim, lead_width: Dim
     return _finish(p, name or auto, descr, style, pads, graphics, body_x, body_y, density, ipc, warnings)
 
 
+BALL_ROWS = "ABCDEFGHJKLMNPRTUVWY"
+
+
+def ball_row(i: int) -> str:
+    """JEDEC row letters: A to Y without I, O, Q, S, X and Z, then AA, AB and so on."""
+    n = len(BALL_ROWS)
+    return (ball_row(i // n - 1) if i >= n else "") + BALL_ROWS[i % n]
+
+
+def _balls(omit, columns, rows) -> set[tuple[int, int]]:
+    row = {ball_row(i): i for i in range(rows)}
+
+    def spot(name):
+        m = re.fullmatch(r"([A-Z]+)(\d+)", name)
+        if not m or m[1] not in row or not 1 <= int(m[2]) <= columns:
+            raise ValueError(f"omitted balls: {name or 'an empty name'} is not on the grid")
+        return row[m[1]], int(m[2]) - 1
+
+    out = set()
+    for item in omit:
+        ends = [spot(name) for name in item.upper().split("-")]
+        if len(ends) > 2:
+            raise ValueError(f"omitted balls: {item} is not a ball or a block such as D4-G7")
+        (a, b), (c, d) = ends[0], ends[-1]
+        out |= {(r, k) for r in range(min(a, c), max(a, c) + 1) for k in range(min(b, d), max(b, d) + 1)}
+    return out
+
+
+def bga(body_x: Dim, body_y: Dim, ball: Dim, pitch: float, columns: int, rows: int, *, pitch_y: float | None = None,
+        stagger: str = "", omit: tuple[str, ...] = (), height: float | None = None,
+        density: Density = Density.NOMINAL, rules: Rules = Rules(), maker: MakerPads | None = None,
+        name: str | None = None) -> Footprint:
+    """BGA with collapsing balls, seen from above with A1 at the top left.
+
+    pitch_y   distance between the rows when it differs from the columns
+    stagger   "A1" or "A2" when only every second position has a ball, starting with that one
+    omit      balls that are not there: names such as "A1", or blocks such as "D4-G7"
+    """
+    density = Density(density)
+    pitch_y = pitch if pitch_y is None else pitch_y
+    if min(pitch, pitch_y) <= 0 or min(columns, rows) < 1:
+        raise ValueError("need a positive pitch and at least one row and column")
+    if stagger not in ("", "A1", "A2"):
+        raise ValueError("stagger must be empty, A1 or A2")
+    for n, step, body in ((columns, pitch, body_x), (rows, pitch_y, body_y)):
+        if (n - 1) * step + ball.max > body.max:
+            raise ValueError(f"{n} balls at {step} mm pitch do not fit on a {body.nom:g} mm side")
+    gone = _balls(omit, columns, rows)
+    if stagger:
+        gone |= {(r, c) for r in range(rows) for c in range(columns) if (r + c) % 2 != (stagger == "A2")}
+    nearest = min(2 * pitch, 2 * pitch_y, math.hypot(pitch, pitch_y)) if stagger else min(pitch, pitch_y)
+    p = ball_grid(body_x, body_y, ball, nearest, density=density, rules=rules, maker=maker)
+    pads = [Pad(f"{ball_row(r)}{c + 1}", round((c - (columns - 1) / 2) * pitch, 6),
+                round((r - (rows - 1) / 2) * pitch_y, 6), p.ball, p.ball, corner=0.5, corner_max=p.ball)
+            for r in range(rows) for c in range(columns) if (r, c) not in gone]
+    if not pads:
+        raise ValueError("every ball is omitted")
+    n = len(pads)
+    graphics = _silk(pads, body_x, body_y, rules, pin1="corner") + _fab(body_x.nom, body_y.nom)
+    size, grid = f"{body_x.nom:g}x{body_y.nom:g}mm", f"{columns}x{rows}"
+    steps = f"{pitch:g}" if pitch == pitch_y else f"{pitch:g}x{pitch_y:g}"
+    ipc = None
+    if height and pitch == pitch_y and not stagger:
+        p100, x, y, h = (int(snap(v * 100, 1)) for v in (pitch, body_x.nom, body_y.nom, height))
+        ipc = f"BGA{n}C{p100}P{columns}X{rows}_{x}X{y}X{h}{density.value}"
+    layout = f"{'staggered ' if stagger else ''}{grid} grid"
+    descr = f"BGA, {n} balls, {size} body, {layout}, {steps} mm pitch, {ball.nom:g} mm balls"
+    auto = f"BGA-{n}_{size}_Layout{grid}_P{steps}mm{'_Stagger' if stagger else ''}{_suffix(density)}"
+    return _finish(p, name or auto, descr, "BGA", pads, graphics, body_x, body_y, density, ipc, list(p.warnings))
+
+
 def _two_pads(p, name, descr, tags, pad1, body_x, body_y, density, ipc, rules) -> Footprint:
     pads = [Pad(n, s * p.x.center, 0, p.x.length, p.x.X) for n, s in (("1", -1), ("2", 1))]
     warnings = list(p.warnings)
@@ -559,7 +631,9 @@ def _silk(pads, body_x: Dim, body_y: Dim, rules: Rules, pin1=None, four_sided=Fa
         return out
     # Pin 1 arrow, outside the body and pointing along the row at pin 1.
     first, size = pads[0].box, 0.30
-    if pin1 == "top":
+    if pin1 == "corner":
+        tri = ((-x - 0.12, -y - 0.12), (-x - 0.36, -y - 0.16), (-x - 0.16, -y - 0.36))
+    elif pin1 == "top":
         tip, cy = first[0] - keep, min(first[1] + size / 2, -y - size / 2)
         tri = ((tip, cy), (tip - size, cy - size / 2), (tip - size, cy + size / 2))
     else:

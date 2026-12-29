@@ -41,7 +41,10 @@ def _pad(p: Pad) -> str:
         return (f"  (pad {quote(p.number)} thru_hole circle (at {num(p.x)} {num(p.y)}) (size {num(p.w)} {num(p.h)}) "
                 f"(drill {num(p.drill)}) (layers {' '.join(map(quote, p.layers))}))")
     ratio = p.corner_ratio
-    shape = "roundrect" if ratio else "rect"
+    if ratio >= 0.5 and p.w == p.h:
+        ratio, shape = 0, "circle"
+    else:
+        shape = "roundrect" if ratio else "rect"
     layers = " ".join(quote(layer) for layer in p.layers)
     return (f"  (pad {quote(p.number)} smd {shape} (at {num(p.x)} {num(p.y)}) (size {num(p.w)} {num(p.h)}) "
             f"(layers {layers})" + (f" (roundrect_rratio {num(ratio)})" if ratio else "") + ")")

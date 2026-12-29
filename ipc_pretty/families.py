@@ -5,7 +5,7 @@ import math
 from dataclasses import dataclass, field
 
 from .dims import Dim
-from .goals import FINE_PITCH, SMALL_CHIP_LENGTH, Density, Goals, goals_for
+from .goals import BALL_LANDS, BGA_COURTYARD, FINE_PITCH, SMALL_CHIP_LENGTH, Density, Goals, goals_for
 from .solver import Land, Process, gap_from_lead_length, snap, solve
 
 
@@ -31,7 +31,7 @@ class MakerPads:
     """Pads from the datasheet's recommended layout."""
     gap: float = 0     # between the inner edges of the left and right pads
     length: float = 0
-    width: float = 0
+    width: float = 0   # the diameter on a BGA
     gap_y: float | None = None  # the same for the top and bottom rows, when it differs
     tab_length: float = 0
     tab_width: float = 0
@@ -58,6 +58,7 @@ class Pattern:
     warnings: list[str] = field(default_factory=list)
     maker: bool = False
     tab: Land | None = None
+    ball: float | None = None
 
 
 def chip(length: Dim, width: Dim, *, terminal: Dim | None = None, gap: Dim | None = None,
@@ -146,6 +147,33 @@ def tabbed(span: Dim, body_y: Dim, lead_len: Dim, lead_width: Dim, tab_len: Dim,
     excess = goals.courtyard if rules.courtyard is None else rules.courtyard
     height = max(body_y.max, p.tab.X, (pins - 1) * pitch + p.x.X)
     p.courtyard = (snap(p.x.Z + 2 * excess, 0.02), snap(height + 2 * excess, 0.02))
+    return p
+
+
+def ball_land(ball: float) -> float:
+    """Land diameter for a collapsing ball: 25 % smaller for large balls, 15 % for the smallest."""
+    for size, land in BALL_LANDS:
+        if abs(ball - size) < 1e-6:
+            return land
+    if ball < 0.25:
+        return snap(ball * 0.85, 0.01)
+    return snap(ball * (0.75 if ball >= 0.55 else 0.80), 0.05)
+
+
+def ball_grid(body_x: Dim, body_y: Dim, ball: Dim, nearest: float, *, density: Density = Density.NOMINAL,
+              rules: Rules = Rules(), maker: MakerPads | None = None) -> Pattern:
+    """BGA. `nearest` is the distance between two neighbouring balls, centre to centre. The density
+    level only changes the courtyard."""
+    if maker and maker.width <= 0:
+        raise ValueError("the recommended pad needs a diameter above 0")
+    land = maker.width if maker else ball_land(ball.nom)
+    excess = BGA_COURTYARD[Density(density)] if rules.courtyard is None else rules.courtyard
+    p = Pattern(Goals(0, 0, 0, excess), maker=bool(maker), ball=land)
+    if land >= nearest - 1e-9:
+        raise ValueError("the pads would touch; check the ball diameter and the pitch")
+    if nearest - land < rules.pad_gap - 1e-9:
+        p.warnings.append(f"only {nearest - land:.3f} mm between pads")
+    p.courtyard = tuple(snap(b.max + 2 * excess, 0.02) for b in (body_x, body_y))
     return p
 
 

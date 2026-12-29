@@ -2,11 +2,11 @@
 from .dims import Dim
 from .goals import Density, Goals, goals_for
 from .solver import Land, Process, solve
-from .families import MakerPads, Pattern, Rules, chip, gullwing, nolead, tabbed, two_lead
-from .footprint import Footprint, Vias, chip_part, molded_part, qfn, qfp, soic, tab_part
+from .families import MakerPads, Pattern, Rules, chip, ball_grid, gullwing, nolead, tabbed, two_lead
+from .footprint import Footprint, Vias, bga, chip_part, molded_part, qfn, qfp, soic, tab_part
 from .kicad_mod import dumps, save
 
 __all__ = ["Dim", "Density", "Goals", "goals_for", "Land", "Process", "solve",
-           "MakerPads", "Pattern", "Rules", "chip", "gullwing", "nolead", "tabbed", "two_lead",
-           "Footprint", "Vias", "chip_part", "molded_part", "qfn", "qfp", "soic", "tab_part",
+           "MakerPads", "Pattern", "Rules", "chip", "ball_grid", "gullwing", "nolead", "tabbed", "two_lead",
+           "Footprint", "Vias", "bga", "chip_part", "molded_part", "qfn", "qfp", "soic", "tab_part",
            "dumps", "save"]

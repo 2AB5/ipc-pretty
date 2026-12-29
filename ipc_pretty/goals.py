@@ -52,6 +52,11 @@ TABLE = {
                        (0.10, 0.00, -0.05, 0.10), grid=0.02),
 }
 
+BGA_COURTYARD = {Density.MOST: 2.00, Density.NOMINAL: 1.00, Density.LEAST: 0.50}
+# Land for a collapsing ball, both in mm.
+BALL_LANDS = ((0.75, 0.55), (0.65, 0.50), (0.60, 0.45), (0.55, 0.40), (0.50, 0.40), (0.45, 0.35), (0.40, 0.30),
+              (0.35, 0.30), (0.30, 0.25), (0.25, 0.20), (0.20, 0.17), (0.17, 0.15), (0.15, 0.13))
+
 FINE_PITCH = 0.625
 SMALL_CHIP_LENGTH = 1.6
 
