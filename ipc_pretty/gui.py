@@ -8,9 +8,11 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
+from .check import compare
 from .drawing import PackageView
 from .families import MakerPads, Rules
 from .forms import FAMILIES, build, defaults
+from .goals import Density
 from .kicad_mod import save
 
 EXPOSED = [("D2", "Exposed pad X", "ep_w"), ("E2", "Exposed pad Y", "ep_h")]
@@ -88,11 +90,12 @@ def rounded(x0, y0, x1, y1, r):
 class Preview(tk.Canvas):
     def __init__(self, parent):
         super().__init__(parent, background=BACK, highlightthickness=0)
-        self.footprint, self.unit = None, "mm"
+        self.footprint, self.unit, self.other = None, "mm", []
         self.bind("<Configure>", lambda _: self.draw())
 
-    def show(self, footprint):
-        self.footprint = footprint
+    def show(self, footprint, other=()):
+        """`other` are the pads of the footprint being checked, drawn as white outlines."""
+        self.footprint, self.other = footprint, other
         self.draw()
 
     def draw(self):
@@ -103,7 +106,8 @@ class Preview(tk.Canvas):
         if not fp:
             self.create_text(w / 2, h / 2, text="No footprint yet", fill="#7f95aa", font=("TkDefaultFont", 12))
             return
-        points = [p for g in fp.graphics for p in g.points] + [q for p in fp.pads for q in (p.box[:2], p.box[2:])]
+        points = [p for g in fp.graphics for p in g.points] + [q for p in [*fp.pads, *self.other]
+                                                                 for q in (p.box[:2], p.box[2:])]
         half_x, half_y = (max(abs(p[i]) for p in points) for i in (0, 1))
         scale = min(w / (2 * half_x), h / (2 * half_y)) * 0.88
         ox, oy = w / 2, h / 2
@@ -139,6 +143,8 @@ class Preview(tk.Canvas):
                 size = int(min(p.h * scale * 0.7, p.w * scale * 0.9 / len(p.number), 22))
                 if size >= 7:
                     self.create_text(*at(p.x, p.y), text=p.number, fill="white", font=("TkDefaultFont", -size))
+        for p in self.other:
+            self.create_rectangle(*at(*p.box[:2]), *at(*p.box[2:]), outline="white", width=2)
         self.create_text(10, h - 10, anchor="sw", fill="#7f95aa", text=f"grid {shown:g} {self.unit}")
 
     def _pad(self, p, at, scale, **style):
@@ -269,7 +275,14 @@ class App(ttk.Frame):
         self.title.grid(row=1, column=0, columnspan=4, sticky="w", pady=(8, 0))
         self.notes = ttk.Label(main, justify="left", wraplength=640)
         self.notes.grid(row=2, column=0, columnspan=4, sticky="w", pady=(2, 8))
-        main.bind("<Configure>", lambda e: self.notes.configure(wraplength=max(200, e.width - 10)))
+        main.bind("<Configure>", lambda e: [label.configure(wraplength=max(200, e.width - 10))
+                                             for label in (self.notes, self.checking)])
+        self.checked = None
+        check = ttk.Frame(main)
+        check.grid(row=5, column=0, columnspan=4, sticky="w", pady=(6, 0))
+        ttk.Button(check, text="Check a footprint...", command=self.choose_check).pack(side="left")
+        self.stop = ttk.Button(check, text="Stop checking", command=lambda: self.check(None))
+        self.checking = ttk.Label(main, justify="left")
         ttk.Label(main, text="Library folder").grid(row=3, column=0)
         self.folder = tk.StringVar(value=str(Path.home() / "ipc.pretty"))
         ttk.Entry(main, textvariable=self.folder).grid(row=3, column=1, sticky="ew", padx=6)
@@ -588,10 +601,48 @@ class App(ttk.Frame):
             self.title.configure(text=fp.name)
             self.notes.configure(text=self.in_unit("\n".join(fp.warnings)) or "No warnings",
                                  foreground=WARN if fp.warnings else GOOD)
-        self.preview.show(self.footprint)
+        self.preview.show(self.footprint, self.show_check())
         self.show_sizes()
         self.show_drawing()
         self.button.state(["!disabled" if self.footprint else "disabled"])
+
+    def choose_check(self):
+        path = filedialog.askopenfilename(title="Choose the footprint to check",
+                                          filetypes=[("KiCad footprint", "*.kicad_mod")])
+        if path:
+            self.check(path)
+
+    def check(self, path):
+        """Compare a .kicad_mod file with the current form until told to stop."""
+        self.checked = None
+        if path:
+            try:
+                self.checked = Path(path).stem, Path(path).read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError) as e:
+                messagebox.showerror("Check a footprint", str(e))
+        if self.checked:
+            self.stop.pack(side="left", padx=(8, 0))
+            self.checking.grid(row=6, column=0, columnspan=4, sticky="w", pady=(6, 0))
+        else:
+            self.stop.pack_forget()
+            self.checking.grid_forget()
+        self.refresh()
+
+    def show_check(self) -> list:
+        """Write the result of the check, and return the pads to draw."""
+        if not self.checked or not self.footprint:
+            self.checking.configure(text="")
+            return []
+        name, text = self.checked
+        try:
+            match = compare(text, {d: self.make(density=d.value) for d in Density})
+        except ValueError as e:
+            self.checking.configure(text=f"{name}: {self.in_unit(str(e))}", foreground=BAD)
+            return []
+        lines = match.lines[:5] + ([f"and {len(match.lines) - 5} more lines"] if len(match.lines) > 5 else [])
+        self.checking.configure(text=self.in_unit("\n".join([f"{name}: {match.summary}", *lines])),
+                                foreground=GOOD if match.ok else WARN)
+        return match.pads
 
     def show_drawing(self):
         """Draw the typed sizes, or the example's where a field is empty."""

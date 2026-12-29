@@ -80,6 +80,22 @@ def test_drawing_shows_every_letter_and_picks_its_field(app, family):
         app.pick(key)
 
 
+def test_check_a_footprint(app, tmp_path):
+    from ipc_pretty import save
+    app.load("soic")
+    path = save(app.footprint, tmp_path)
+    app.check(path)
+    assert "All 8 pads" in app.checking["text"] and len(app.preview.other) == 8
+    app.vars["span_x_min"].set("4.6")
+    app.vars["span_x_max"].set("5.0")
+    app.refresh()
+    assert "0 of 8" in app.checking["text"] and "beyond Most" in app.checking["text"]
+    app.load("qfp")
+    assert "pin count" in app.checking["text"] and app.preview.other == []
+    app.check(None)
+    assert not app.checking.winfo_ismapped() and app.footprint
+
+
 def test_recommended_pads_for_tab_and_bga(app):
     app.load("bga")
     app.use_maker.set(True)

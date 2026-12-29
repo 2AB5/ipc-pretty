@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import argparse
 import sys
+from pathlib import Path
 
+from .check import compare
 from .dims import Dim
 from .footprint import (CHIP_KINDS, MOLDED_KINDS, PASTE_COVERAGE, VIA_DRILL, Vias, bga, chip_part, molded_part, qfn, qfp,
                         plcc, soic, soj, tab_part)
@@ -56,6 +58,8 @@ def _parser() -> argparse.ArgumentParser:
     common.add_argument("--density", choices="MNL", default="N", help="M largest pads, N nominal, L smallest")
     common.add_argument("--name", help="footprint name, instead of the KiCad-style one")
     common.add_argument("--out", default="ipc.pretty", help="library folder (default: %(default)s)")
+    common.add_argument("--check", metavar="FILE",
+                        help="compare this .kicad_mod file with the calculated pads instead of saving")
     common.add_argument("--force", action="store_true", help="replace an existing file")
 
     leads = argparse.ArgumentParser(add_help=False)
@@ -181,6 +185,13 @@ def _make(a):
     return qfp(*body, a.span, a.span_y or a.span, *lead, *a.pins, style=a.style, **out)
 
 
+def _check(a) -> int:
+    text = Path(a.check).read_text(encoding="utf-8")
+    match = compare(text, {d: _make(argparse.Namespace(**{**vars(a), "density": d.value})) for d in Density})
+    print(match.summary, *match.lines, sep="\n")
+    return 0 if match.ok else 1
+
+
 def main(argv=None) -> int:
     parser = _parser()
     a = parser.parse_args(argv)
@@ -191,6 +202,8 @@ def main(argv=None) -> int:
             parser.exit(1, "error: this Python has no Tk; on Linux install python3-tk\n")
         return window()
     try:
+        if a.check:
+            return _check(a)
         fp = _make(a)
         path = save(fp, a.out, overwrite=a.force)
     except FileExistsError as e:
