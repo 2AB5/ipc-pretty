@@ -32,6 +32,11 @@
   with 0.05 mm to spare for rounding. Only pads are compared, not silkscreen, paste or courtyard.
 - BGA: lands follow the IPC-7351B table for collapsing balls, so all three densities have the same pads and
   differ in courtyard only.
+- 3D models use the nominal dimensions and the maximum height. Without a height they get a typical one. Metal
+  thickness, body slope and colours are not in the form, so they are typical values too.
+- The footprint points to its model by the full path, so moving the folder breaks the link. When the library is
+  in the folder of a KiCad project, the path starts at the project instead and can move with it.
+- The KiCad 11 wizard does not make 3D models.
 - M and L footprints get `_M` or `_L` on the name.
 
 ## Comparison with KiCad's library
@@ -79,5 +84,5 @@ draws pads about 0.45 mm longer at each end, so follow the datasheet if you need
 
 ## Not covered yet
 
-SOT-specific rules, non-collapsing balls, 3D models.
+SOT-specific rules, non-collapsing balls.
 KiCad's library is nominal density, so M and L are checked by hand calculation and, for tantalum, with KEMET.

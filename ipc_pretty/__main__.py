@@ -54,10 +54,11 @@ PER_SIDE = "pins per top/bottom row x pins per left/right column, such as 4x4"
 
 def _parser() -> argparse.ArgumentParser:
     common = argparse.ArgumentParser(add_help=False)
-    common.add_argument("--height", type=float, help="largest body height, for the IPC name")
+    common.add_argument("--height", type=float, help="largest height, for the 3D model and the IPC name")
     common.add_argument("--density", choices="MNL", default="N", help="M largest pads, N nominal, L smallest")
     common.add_argument("--name", help="footprint name, instead of the KiCad-style one")
     common.add_argument("--out", default="ipc.pretty", help="library folder (default: %(default)s)")
+    common.add_argument("--model", action="store_true", help="also save a 3D model, next to the library folder")
     common.add_argument("--check", metavar="FILE",
                         help="compare this .kicad_mod file with the calculated pads instead of saving")
     common.add_argument("--force", action="store_true", help="replace an existing file")
@@ -205,7 +206,7 @@ def main(argv=None) -> int:
         if a.check:
             return _check(a)
         fp = _make(a)
-        path = save(fp, a.out, overwrite=a.force)
+        path = save(fp, a.out, overwrite=a.force, model=a.model)
     except FileExistsError as e:
         parser.exit(1, f"error: {e}; use --force to replace it\n")
     except (OSError, ValueError) as e:

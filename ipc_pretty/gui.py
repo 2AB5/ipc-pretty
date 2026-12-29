@@ -13,7 +13,7 @@ from .drawing import PackageView
 from .families import MakerPads, Rules
 from .forms import FAMILIES, build, defaults
 from .goals import Density
-from .kicad_mod import save
+from .kicad_mod import files, save
 
 EXPOSED = [("D2", "Exposed pad X", "ep_w"), ("E2", "Exposed pad Y", "ep_h")]
 TABLE = {
@@ -279,7 +279,7 @@ class App(ttk.Frame):
                                              for label in (self.notes, self.checking)])
         self.checked = None
         check = ttk.Frame(main)
-        check.grid(row=5, column=0, columnspan=4, sticky="w", pady=(6, 0))
+        check.grid(row=6, column=0, columnspan=4, sticky="w", pady=(6, 0))
         ttk.Button(check, text="Check a footprint...", command=self.choose_check).pack(side="left")
         self.stop = ttk.Button(check, text="Stop checking", command=lambda: self.check(None))
         self.checking = ttk.Label(main, justify="left")
@@ -292,6 +292,9 @@ class App(ttk.Frame):
         self.all_levels = tk.BooleanVar(value=False)
         ttk.Checkbutton(main, text="Save all three density levels (nominal, most, least)",
                         variable=self.all_levels).grid(row=4, column=1, columnspan=3, sticky="w", padx=6, pady=(6, 0))
+        self.with_model = tk.BooleanVar(value=True)
+        ttk.Checkbutton(main, text="Save a 3D model too", variable=self.with_model).grid(
+            row=5, column=1, columnspan=3, sticky="w", padx=6, pady=(4, 0))
         self.load("qfn")
 
     def _pads_tab(self, tab):
@@ -622,7 +625,7 @@ class App(ttk.Frame):
                 messagebox.showerror("Check a footprint", str(e))
         if self.checked:
             self.stop.pack(side="left", padx=(8, 0))
-            self.checking.grid(row=6, column=0, columnspan=4, sticky="w", pady=(6, 0))
+            self.checking.grid(row=7, column=0, columnspan=4, sticky="w", pady=(6, 0))
         else:
             self.stop.pack_forget()
             self.checking.grid_forget()
@@ -681,16 +684,19 @@ class App(ttk.Frame):
                 footprints = [self.make(density=level, name=name and name + end)
                               for level, end in (("N", ""), ("M", "_M"), ("L", "_L"))]
             folder = Path(self.folder.get())
-            old = [fp.name for fp in footprints if (folder / f"{fp.name}.kicad_mod").exists()]
-            question = "\n".join(["Already in the folder:", *old, "Replace?"])
+            model = self.with_model.get()
+            old = [path.name for fp in footprints for path in files(fp, folder, model) if path.exists()]
+            question = "\n".join(["These files are already there:", *old, "Replace?"])
             if old and not messagebox.askyesno("Save footprint", question):
                 return
-            paths = [save(fp, folder, overwrite=fp.name in old) for fp in footprints]
+            paths = [save(fp, folder, overwrite=bool(old), model=model) for fp in footprints]
         except (OSError, ValueError) as e:
             messagebox.showerror("Save footprint", str(e))
             return
         what = paths[0] if len(paths) == 1 else f"{len(paths)} footprints in {folder}"
-        self.hint.configure(text=f"Saved {what}")
+        self.hint.configure(text=f"Saved {what}" + (
+            ". Type the height (A) for an exact 3D model; this one has a typical height"
+            if model and not self.values()["height"] else ""))
 
 
 def main() -> int:

@@ -3,7 +3,9 @@ import re
 import pytest
 
 from ipc_pretty import step
+from ipc_pretty.__main__ import main
 from ipc_pretty.forms import FAMILIES, build, defaults
+from ipc_pretty.kicad_mod import dumps, save
 from ipc_pretty.model import Round
 
 
@@ -74,3 +76,33 @@ def test_step_references_exist():
     assert set(re.findall(r"#(\d+)", text)) == made
     assert text.count("MANIFOLD_SOLID_BREP") == len(fp.solids()) == text.count("STYLED_ITEM")
     assert "'it''s \\X4\\000000B5\\X0\\'" in text and text.isascii()
+
+
+def test_saved_next_to_the_library(tmp_path):
+    fp = build("chip", defaults("chip"))
+    path = save(fp, tmp_path / "my.pretty", model=True)
+    model = tmp_path / "my.3dshapes" / f"{fp.name}.step"
+    assert model.read_text().startswith("ISO-10303-21;")
+    assert f'(model "{model.resolve().as_posix()}"' in path.read_text()
+    with pytest.raises(FileExistsError):
+        save(fp, tmp_path / "my.pretty", model=True)
+    path.unlink()
+    with pytest.raises(FileExistsError, match="step"):
+        save(fp, tmp_path / "my.pretty", model=True)
+    assert not path.exists()
+
+
+def test_library_in_a_project_uses_the_project_folder(tmp_path):
+    (tmp_path / "board.kicad_pro").write_text("{}")
+    fp = build("chip", defaults("chip"))
+    assert f'(model "${{KIPRJMOD}}/my.3dshapes/{fp.name}.step"' in save(fp, tmp_path / "my.pretty", model=True).read_text()
+
+
+def test_no_model_unless_asked(tmp_path, capsys):
+    fp = build("chip", defaults("chip"))
+    assert "(model" not in dumps(fp)
+    chip = ["chip", "--length", "1.5:1.7", "--width", "0.7:0.9", "--terminal", "0.2:0.4", "--out", str(tmp_path / "a.pretty")]
+    assert main(chip) == 0
+    assert not (tmp_path / "a.3dshapes").exists()
+    assert main(chip + ["--model", "--force"]) == 0
+    assert len(list((tmp_path / "a.3dshapes").iterdir())) == 1

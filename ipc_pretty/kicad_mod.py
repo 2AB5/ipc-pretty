@@ -7,6 +7,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from . import step
 from .footprint import Footprint, Pad, Poly, Text
 
 FORMAT = 20221018  # KiCad 7.0
@@ -50,7 +51,8 @@ def _pad(p: Pad) -> str:
             f"(layers {layers})" + (f" (roundrect_rratio {num(ratio)})" if ratio else "") + ")")
 
 
-def dumps(fp: Footprint) -> str:
+def dumps(fp: Footprint, model: str = "") -> str:
+    """`model` is the path of the 3D model, as KiCad should look for it."""
     texts = zip(("reference", "value", "user"), fp.texts())
     lines = [
         f'(footprint {quote(fp.name)} (version {FORMAT}) (generator ipc_pretty)',
@@ -61,18 +63,36 @@ def dumps(fp: Footprint) -> str:
         *(_text(kind, t) for kind, t in texts),
         *map(_graphic, fp.graphics),
         *map(_pad, fp.pads),
+        *([f"  (model {quote(model)} (offset (xyz 0 0 0)) (scale (xyz 1 1 1)) (rotate (xyz 0 0 0)))"] if model else []),
         ")",
     ]
     return "\n".join(lines) + "\n"
 
 
-def save(fp: Footprint, folder: str | Path, *, overwrite: bool = False) -> Path:
-    """Write <folder>/<name>.kicad_mod. Use a folder ending in .pretty as a KiCad library."""
+def files(fp: Footprint, folder: str | Path, model: bool = False) -> list[Path]:
+    """What save writes: the footprint, and the 3D model in a .3dshapes folder next to the library."""
+    folder = Path(folder)
+    out = [folder / f"{fp.name}.kicad_mod"]
+    return out + [folder.resolve().with_suffix(".3dshapes") / f"{fp.name}.step"] if model else out
+
+
+def _model_path(path: Path) -> str:
+    """KiCad finds a model from the project folder when the library is in one, and from the full path otherwise."""
+    path = path.resolve()
+    project = path.parents[1]
+    return f"${{KIPRJMOD}}/{path.parent.name}/{path.name}" if any(project.glob("*.kicad_pro")) else path.as_posix()
+
+
+def save(fp: Footprint, folder: str | Path, *, overwrite: bool = False, model: bool = False) -> Path:
+    """Write <folder>/<name>.kicad_mod, and its 3D model if asked. Use a folder ending in .pretty as a KiCad library."""
     if not re.fullmatch(r"[\w.+-]+", fp.name):
         raise ValueError(f"{fp.name!r} is not a safe footprint name; use letters, digits and _ . + -")
-    path = Path(folder) / f"{fp.name}.kicad_mod"
-    if path.exists() and not overwrite:
-        raise FileExistsError(f"{path} already exists")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(dumps(fp), encoding="utf-8")
-    return path
+    paths = files(fp, folder, model)
+    for path in paths:
+        if path.exists() and not overwrite:
+            raise FileExistsError(f"{path} already exists")
+        path.parent.mkdir(parents=True, exist_ok=True)
+    if model:
+        paths[1].write_text(step.dumps(fp.name, fp.solids()), encoding="ascii")
+    paths[0].write_text(dumps(fp, _model_path(paths[1]) if model else ""), encoding="utf-8")
+    return paths[0]

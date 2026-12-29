@@ -233,3 +233,20 @@ def test_save_and_replace(app, tmp_path, monkeypatch):
     assert path.read_text() == "old"
     app.save()
     assert path.read_text().startswith("(footprint")
+
+
+def test_model_box(app, tmp_path, monkeypatch):
+    app.load("soic")
+    app.folder.set(str(tmp_path / "a.pretty"))
+    app.save()
+    assert [f.suffix for f in (tmp_path / "a.3dshapes").iterdir()] == [".step"]
+    assert "typical height" in app.hint["text"]
+    asked = []
+    monkeypatch.setattr(gui.messagebox, "askyesno", lambda _, text: asked.append(text) or True)
+    app.vars["height"].set("1.75")
+    app.save()
+    assert ".step" in asked[0] and "typical" not in app.hint["text"]
+    app.with_model.set(False)
+    app.folder.set(str(tmp_path / "b.pretty"))
+    app.save()
+    assert (tmp_path / "b.pretty").exists() and not (tmp_path / "b.3dshapes").exists()

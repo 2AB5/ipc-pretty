@@ -54,7 +54,7 @@ OMIT = [param("STRING", "omit", "Omit pins", "PADS", "", "Positions without a pi
 J_LENGTH = ("From the outside of the bend to the tip under the body. Without it in the datasheet, use the lead span "
             "minus the spacing between the contact points")
 COMMON = [param("ENUM", "density", "Density", "RULES", 0, "IPC-7351B density level", choices=DENSITIES),
-          mm("height", "Height", "PACKAGE", 0, "Maximum height, only for the IPC name; 0 leaves it out"),
+          mm("height", "Height", "PACKAGE", 0, "Maximum height, for the 3D model and the IPC name; 0 when unknown"),
           param("STRING", "name", "Name", "METADATA", "", "Empty: named from the dimensions")]
 
 FAMILIES = {

@@ -16,6 +16,8 @@ You need Python 3.9 or newer (on Linux also `python3-tk`).
 2. Check the preview and the warnings.
 3. Save into a `.pretty` folder, and add that folder in KiCad under Preferences > Manage Footprint Libraries.
 
+Keep **Save a 3D model too** ticked to get a simple STEP model with the same dimensions. It goes into a `.3dshapes` folder next to the library.
+
 ## Check a footprint
 
 Got a footprint from somewhere else? Type the package dimensions, press **Check a footprint...** and pick its `.kicad_mod` file.
