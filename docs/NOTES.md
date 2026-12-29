@@ -74,6 +74,26 @@ compares 88 common packages, built from JEDEC limits, with KiCad's library; the 
 `results/common.txt`. Loose lead tolerances give long pads: SC-70 is 0.2 mm longer at the heel than
 KiCad's, which starts from a tighter drawing.
 
+## A whole board
+
+    python tools/example_board.py <KiCad demos>/kit-dev-coldfire-xilinx_5213 out
+
+swaps the footprints on KiCad's ColdFire demo board for ours, 109 of 160, and compares the pads; the output is in
+`results/example_board.txt`. All are within IPC-7351B except the 1206 LEDs, whose pads in KiCad reach 0.15 mm
+further in than ours at density M. Design rule check in KiCad 10 and 11, with refilled zones:
+
+| Board | Clearance | Shorts | Unconnected |
+|---|---|---|---|
+| Original | 0 | 0 | 0 |
+| N | 2 | 0 | 0 |
+| L | 1 | 0 | 0 |
+| M | 24 | 1 | 0 |
+
+At N and L they are all at U101, a SOT-353 with a track close to its pads. M needs more room than this board was routed
+for. KiCad also notes that the swapped parts differ from its library.
+
+On StickHub, a very dense demo, even L does not fit: its chip pads are smaller than IPC-7351B Least.
+
 ## KiCad 8, 9 and 10
 
 699 generated footprints load in 8.0.9, 9.0.9 and 10.0.9 with every pad unchanged. The design rule check

@@ -1,0 +1,15 @@
+kit-dev-coldfire-xilinx_5213.kicad_pcb: outside / gap / width of the pads in mm
+
+Footprint                    Used  On the board          Ours, N               Check
+C_0805_2012Metric              47  2.90 / 0.90 / 1.45    2.85 / 0.80 / 1.40    All 2 pads are within IPC-7351B
+R_0805_2012Metric              45  2.85 / 0.80 / 1.40    2.85 / 0.80 / 1.40    All 2 pads are within IPC-7351B
+LED_1206_3216Metric             9  4.05 / 1.55 / 1.75    4.05 / 1.85 / 1.75    0 of 2 pads are within IPC-7351B
+                                   Pads 1-2: inner edge 0.15 mm beyond Most
+SOIC-16_3.9x9.9mm_P1.27mm       3  6.90 / 3.00 / 0.60    6.90 / 3.00 / 0.60    All 16 pads are within IPC-7351B
+LQFP-100_14x14mm_P0.5mm         1  16.95 / 13.75 / 0.30  16.90 / 13.80 / 0.30  All 100 pads are within IPC-7351B
+SOIC-14_3.9x8.7mm_P1.27mm       1  6.90 / 3.00 / 0.60    6.90 / 3.00 / 0.60    All 14 pads are within IPC-7351B
+SOIC-8_3.9x4.9mm_P1.27mm        1  6.90 / 3.00 / 0.60    6.90 / 3.00 / 0.60    All 8 pads are within IPC-7351B
+SOT-353_SC-70-5                 1  2.70 / 0.65 / 0.35    3.10 / 0.35 / 0.40    All 5 pads are within IPC-7351B
+TQFP-144_20x20mm_P0.5mm         1  22.80 / 19.85 / 0.30  22.90 / 19.80 / 0.30  All 144 pads are within IPC-7351B
+
+Swapped 109 of 160 footprints.
