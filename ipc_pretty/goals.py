@@ -32,6 +32,10 @@ TABLE = {
     "gullwing_fine": _row((0.55, 0.45, 0.01, 0.50),
                           (0.35, 0.35, -0.02, 0.25),
                           (0.15, 0.25, -0.04, 0.10)),
+    # The bend, which IPC calls the heel, is on the outside here too, so its goal is in the toe column.
+    "jlead": _row((0.55, 0.10, 0.05, 0.50),
+                  (0.35, 0.00, 0.03, 0.25),
+                  (0.15, -0.10, 0.01, 0.10)),
     "nolead": _row((0.40, 0.00, -0.04, 0.50),
                    (0.30, 0.00, -0.04, 0.25),
                    (0.20, 0.00, -0.04, 0.10)),

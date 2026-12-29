@@ -10,7 +10,7 @@ from dataclasses import dataclass, field, replace
 
 from .dims import Dim
 from .families import MakerPads, Pattern, Rules, ball_grid, chip, gullwing, nolead, tabbed, two_lead
-from .goals import Density, Goals
+from .goals import Density, Goals, goals_for
 from .solver import Process, snap
 
 SILK_WIDTH, FAB_WIDTH, COURTYARD_WIDTH = 0.12, 0.10, 0.05
@@ -125,9 +125,9 @@ def qfn(body_x: Dim, body_y: Dim, lead_len: Dim, lead_width: Dim, pitch: float,
     style = ("P" if setback and setback.max > 0 else "") + ("SON" if kind == "DFN" else kind)
     ipc = height and ipc_name(style, pitch, (body_x.nom, body_y.nom), height,
                               2 * (pins_x + pins_y) - len(set(omit)) + bool(ep), density)
-    return _build(p, kind, f"{kind} NoLead", body_x, body_y, pitch, pitch_x, pins_x, pins_y, pin1_top, omit,
-                  keep_numbers, ep, ep_mask, vias, density, ipc, paste_windows, paste_coverage,
-                  rules, name)
+    return _build(p, kind, f"{kind} NoLead", body_x, body_y, pitch, pitch_x, pins_x, pins_y,
+                  "top" if pin1_top else "left", omit, keep_numbers, ep, ep_mask, vias, density, ipc,
+                  paste_windows, paste_coverage, rules, name)
 
 
 def soic(body_x: Dim, body_y: Dim, span: Dim, lead_len: Dim, lead_width: Dim, pitch: float, pins: int,
@@ -144,7 +144,7 @@ def soic(body_x: Dim, body_y: Dim, span: Dim, lead_len: Dim, lead_width: Dim, pi
     """
     if pins < 2 or pins % 2:
         raise ValueError("the pin count must be even; count empty positions too and list them in omit")
-    return _gullwing(style, body_x, body_y, span, None, lead_len, lead_width, pitch, 0, pins // 2, omit,
+    return _gullwing(style, body_x, body_y, span, None, lead_len, lead_width, pitch, 0, pins // 2, "left", omit,
                      keep_numbers, ep, ep_mask, vias, height, Density(density), process, goals, paste_windows,
                      paste_coverage, rules, maker, name)
 
@@ -156,16 +156,33 @@ def qfp(body_x: Dim, body_y: Dim, span_x: Dim, span_y: Dim, lead_len: Dim, lead_
         density: Density = Density.NOMINAL, process: Process = Process(),
         goals: Goals | None = None, paste_windows: tuple[int, int] | None = None,
         paste_coverage: float = PASTE_COVERAGE, rules: Rules = Rules(), maker: MakerPads | None = None,
-        name: str | None = None) -> Footprint:
+        name: str | None = None, pin1: str = "left") -> Footprint:
     """QFP, LQFP, TQFP: gullwing leads on four sides. pins_x is per top/bottom row, pins_y per side."""
     if min(pins_x, pins_y) < 1:
         raise ValueError("a QFP needs pins on all four sides; use soic for two rows")
-    return _gullwing(style, body_x, body_y, span_x, span_y, lead_len, lead_width, pitch, pins_x, pins_y, omit,
-                     keep_numbers, ep, ep_mask, vias, height, Density(density), process, goals, paste_windows,
+    return _gullwing(style, body_x, body_y, span_x, span_y, lead_len, lead_width, pitch, pins_x, pins_y, pin1,
+                     omit, keep_numbers, ep, ep_mask, vias, height, Density(density), process, goals, paste_windows,
                      paste_coverage, rules, maker, name)
 
 
-def _gullwing(style, body_x, body_y, span_x, span_y, lead_len, lead_width, pitch, pins_x, pins_y, omit,
+def soj(body_x: Dim, body_y: Dim, span: Dim, lead_len: Dim, lead_width: Dim, pitch: float, pins: int, *,
+        style: str = "SOJ", density: Density = Density.NOMINAL, goals: Goals | None = None, **options) -> Footprint:
+    """SOJ: J-leads left and right. `span` is over the outside of the bends and `lead_len` runs from there to
+    the lead tip under the body. Takes the options of soic."""
+    return soic(body_x, body_y, span, lead_len, lead_width, pitch, pins, style=style, density=density,
+                goals=goals or goals_for("jlead", density), **options)
+
+
+def plcc(body_x: Dim, body_y: Dim, span_x: Dim, span_y: Dim, lead_len: Dim, lead_width: Dim, pitch: float,
+         pins_x: int, pins_y: int, *, style: str = "PLCC", density: Density = Density.NOMINAL,
+         goals: Goals | None = None, **options) -> Footprint:
+    """PLCC: J-leads on four sides, with pin 1 in the middle of the top row. Dimensions as for soj, options
+    as for qfp."""
+    return qfp(body_x, body_y, span_x, span_y, lead_len, lead_width, pitch, pins_x, pins_y, style=style,
+               density=density, goals=goals or goals_for("jlead", density), pin1="middle", **options)
+
+
+def _gullwing(style, body_x, body_y, span_x, span_y, lead_len, lead_width, pitch, pins_x, pins_y, pin1, omit,
               keep_numbers, ep, ep_mask, vias, height, density, process, goals, paste_windows,
               paste_coverage, rules, maker, name) -> Footprint:
     _check_perimeter(body_x, body_y, lead_width, pitch, pitch, pins_x, pins_y, ep, ep_mask)
@@ -176,12 +193,12 @@ def _gullwing(style, body_x, body_y, span_x, span_y, lead_len, lead_width, pitch
                  ep=ep, density=density, process=process, goals=goals, rules=rules, maker=maker)
     ipc = None
     if height:
-        ipc_style = "QFP" if span_y else "SOIC" if style == "SOIC" else "SOP"
+        ipc_style = style if style in ("SOJ", "PLCC") else "QFP" if span_y else "SOIC" if style == "SOIC" else "SOP"
         spans = (span_x.nom, span_y.nom) if span_y else (span_x.nom,)
         ipc = ipc_name(ipc_style, pitch, spans, height, 2 * (pins_x + pins_y) - len(set(omit)) + bool(ep), density)
-    return _build(p, style, f"{style} {'QFP' if span_y else 'SO'}", body_x, body_y, pitch, pitch, pins_x,
-                  pins_y, False, omit, keep_numbers, ep, ep_mask, vias, density, ipc, paste_windows,
-                  paste_coverage, rules, name)
+    tags = style if style in ("SOJ", "PLCC") else f"{style} {'QFP' if span_y else 'SO'}"
+    return _build(p, style, tags, body_x, body_y, pitch, pitch, pins_x, pins_y, pin1, omit,
+                  keep_numbers, ep, ep_mask, vias, density, ipc, paste_windows, paste_coverage, rules, name)
 
 
 # Chip sizes with a standard code: nominal body in mm to (inch code, metric code).
@@ -431,10 +448,10 @@ def _check_perimeter(body_x, body_y, lead_width, pitch, pitch_x, pins_x, pins_y,
             raise ValueError(f"{pins} pins at {step} mm pitch do not fit on a {body.nom:g} mm side")
 
 
-def _build(p, kind, tags, body_x, body_y, pitch, pitch_x, pins_x, pins_y, pin1_top, omit, keep_numbers,
+def _build(p, kind, tags, body_x, body_y, pitch, pitch_x, pins_x, pins_y, pin1, omit, keep_numbers,
            ep, ep_mask, vias, density, ipc, paste_windows, paste_coverage, rules, name) -> Footprint:
     warnings = [w for w in p.warnings if p.maker or not w.startswith("corner")]
-    pads, cut = _perimeter_pads(p, None if p.maker else rules.pad_gap, pitch, pitch_x, pins_x, pins_y, pin1_top,
+    pads, cut = _perimeter_pads(p, None if p.maker else rules.pad_gap, pitch, pitch_x, pins_x, pins_y, pin1,
                                 omit, keep_numbers)
     if cut:
         warnings.append(f"corner: the pads next to each corner are {cut:g} mm shorter at the heel, "
@@ -457,7 +474,7 @@ def _build(p, kind, tags, body_x, body_y, pitch, pitch_x, pins_x, pins_y, pin1_t
             pads += holes
             warnings += note
     pads = _shaped(pads, rules)
-    graphics = _silk(pads, body_x, body_y, rules, pin1="top" if pin1_top else "left", four_sided=bool(pins_x))
+    graphics = _silk(pads, body_x, body_y, rules, pin1=pin1, four_sided=bool(pins_x))
     graphics += _fab(body_x.nom, body_y.nom)
     auto = kicad_name(kind, pins, body_x.nom, body_y.nom, pitch, ep, density, ep_mask, vias)
     descr = f"{kind}, {pins} pins, {body_x.nom:g}x{body_y.nom:g} mm body, {pitch:g} mm pitch"
@@ -503,7 +520,7 @@ def ipc_name(style, pitch, sizes, height, pins, density=Density.NOMINAL) -> str:
     return f"{style}{p}P{'X'.join(map(str, rest))}-{pins}{density.value}"
 
 
-def _perimeter_pads(p: Pattern, min_gap, pitch, pitch_x, pins_x, pins_y, pin1_top, omit, keep_numbers):
+def _perimeter_pads(p: Pattern, min_gap, pitch, pitch_x, pins_x, pins_y, pin1, omit, keep_numbers):
     def row(n, step):
         return [round((i - (n - 1) / 2) * step, 6) for i in range(n)]
     c, w, h = p.x.center, p.x.length, p.x.X
@@ -517,10 +534,11 @@ def _perimeter_pads(p: Pattern, min_gap, pitch, pitch_x, pins_x, pins_y, pin1_to
         bottom = top = []
     spots = [(side, *spot) for side, group in (("left", left), ("bottom", bottom), ("right", right), ("top", top))
              for spot in group]
-    if pin1_top:
+    if pin1 != "left":
         if not top:
             raise ValueError("pin 1 cannot be in the top row: there is no top row")
-        spots = spots[-1:] + spots[:-1]
+        k = 1 if pin1 == "top" else (pins_x + 1) // 2
+        spots = spots[-k:] + spots[:-k]
     if any(not 1 <= n <= len(spots) for n in omit):
         raise ValueError(f"omitted positions must be between 1 and {len(spots)}")
     if 1 in omit:
@@ -638,6 +656,8 @@ def _silk(pads, body_x: Dim, body_y: Dim, rules: Rules, pin1=None, four_sided=Fa
         tri = ((tip, cy), (tip - size, cy - size / 2), (tip - size, cy + size / 2))
     else:
         tip, cx = first[1] - keep, min(first[0] + size / 2, -x - size / 2)
+        if pin1 == "middle":
+            cx = pads[0].x
         tri = ((cx, tip), (cx - size / 2, tip - size), (cx + size / 2, tip - size))
     out.append(Poly("F.SilkS", SILK_WIDTH, tuple((round(a, 4), round(b, 4)) for a, b in tri), True))
     return out
