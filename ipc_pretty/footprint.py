@@ -7,7 +7,9 @@ from __future__ import annotations
 import math
 import re
 from dataclasses import dataclass, field, replace
+from functools import partial
 
+from . import model
 from .dims import Dim
 from .families import MakerPads, Pattern, Rules, ball_grid, chip, gullwing, nolead, tabbed, two_lead
 from .goals import Density, Goals, goals_for
@@ -85,6 +87,7 @@ class Footprint:
     courtyard: tuple[float, float]
     pattern: Pattern
     warnings: list[str] = field(default_factory=list)
+    solids: partial | None = field(default=None, compare=False)  # makes the 3D model
 
     def texts(self) -> tuple[Text, Text, Text]:
         # On very small parts the pin 1 arrow reaches past the courtyard; keep the text off it.
@@ -125,9 +128,13 @@ def qfn(body_x: Dim, body_y: Dim, lead_len: Dim, lead_width: Dim, pitch: float,
     style = ("P" if setback and setback.max > 0 else "") + ("SON" if kind == "DFN" else kind)
     ipc = height and ipc_name(style, pitch, (body_x.nom, body_y.nom), height,
                               2 * (pins_x + pins_y) - len(set(omit)) + bool(ep), density)
-    return _build(p, kind, f"{kind} NoLead", body_x, body_y, pitch, pitch_x, pins_x, pins_y,
-                  "top" if pin1_top else "left", omit, keep_numbers, ep, ep_mask, vias, density, ipc,
-                  paste_windows, paste_coverage, rules, name)
+    fp = _build(p, kind, f"{kind} NoLead", body_x, body_y, pitch, pitch_x, pins_x, pins_y,
+                "top" if pin1_top else "left", omit, keep_numbers, ep, ep_mask, vias, density, ipc,
+                paste_windows, paste_coverage, rules, name)
+    inset = setback.nom if setback else 0
+    fp.solids = partial(model.perimeter, "nolead", _leads(fp), p, fp.body, [v / 2 - inset for v in fp.body],
+                        (lead_len.nom, (lead_len_y or lead_len).nom), lead_width.nom, height or 0.9, ep)
+    return fp
 
 
 def soic(body_x: Dim, body_y: Dim, span: Dim, lead_len: Dim, lead_width: Dim, pitch: float, pins: int,
@@ -197,8 +204,13 @@ def _gullwing(style, body_x, body_y, span_x, span_y, lead_len, lead_width, pitch
         spans = (span_x.nom, span_y.nom) if span_y else (span_x.nom,)
         ipc = ipc_name(ipc_style, pitch, spans, height, 2 * (pins_x + pins_y) - len(set(omit)) + bool(ep), density)
     tags = style if style in ("SOJ", "PLCC") else f"{style} {'QFP' if span_y else 'SO'}"
-    return _build(p, style, tags, body_x, body_y, pitch, pitch, pins_x, pins_y, pin1, omit,
-                  keep_numbers, ep, ep_mask, vias, density, ipc, paste_windows, paste_coverage, rules, name)
+    fp = _build(p, style, tags, body_x, body_y, pitch, pitch, pins_x, pins_y, pin1, omit,
+                keep_numbers, ep, ep_mask, vias, density, ipc, paste_windows, paste_coverage, rules, name)
+    usual = {"SOJ": 3.5, "PLCC": 4.4}.get(style) or (1.6 if span_y else 1.75 if pitch > 1 else 1.1)
+    fp.solids = partial(model.perimeter, "jlead" if style in ("SOJ", "PLCC") else "gullwing", _leads(fp), p, fp.body,
+                        (span_x.nom / 2, span_y.nom / 2 if span_y else 0), (lead_len.nom, lead_len.nom),
+                        lead_width.nom, height or usual, ep)
+    return fp
 
 
 # Chip sizes with a standard code: nominal body in mm to (inch code, metric code).
@@ -234,8 +246,12 @@ def chip_part(length: Dim, width: Dim, *, terminal: Dim | None = None, gap: Dim 
     if height:
         l, w, h = (int(snap(v * k, 1)) for v, k in ((length.nom, 10), (width.nom, 10), (height, 100)))
         ipc = f"{ipc_style}{l:02d}{w:02d}X{h}{density.value}"
-    return _two_pads(p, name or auto + _suffix(density), f"Chip {prefix}, {size} body", tags, pad1, length, width,
-                     density, ipc, rules)
+    fp = _two_pads(p, name or auto + _suffix(density), f"Chip {prefix}, {size} body", tags, pad1, length, width,
+                   density, ipc, rules)
+    usual = min(0.6 * width.nom, 0.6) if prefix == "R" else 0.8 * width.nom
+    fp.solids = partial(model.chip, prefix, length.nom, width.nom,
+                        terminal.nom if terminal else (length.nom - gap.nom) / 2, height or usual)
+    return fp
 
 
 def molded_part(span: Dim, body_x: Dim, body_y: Dim, lead_len: Dim, lead_width: Dim, *, prefix: str = "D",
@@ -262,8 +278,12 @@ def molded_part(span: Dim, body_x: Dim, body_y: Dim, lead_len: Dim, lead_width: 
         ipc_style = "SOD" if leads == "gullwing" and prefix == "D" else ipc_style
         ipc = f"{ipc_style}{l:02d}{w:02d}X{int(snap(height * 100, 1))}{density.value}"
     size = f"{body_x.nom:g}x{body_y.nom:g} mm body, {span.nom:g} mm over the leads"
-    return _two_pads(p, name or auto + _suffix(density), f"Molded {tags}, {size}", tags, pad1, body_x, body_y,
-                     density, ipc, rules)
+    fp = _two_pads(p, name or auto + _suffix(density), f"Molded {tags}, {size}", tags, pad1, body_x, body_y,
+                   density, ipc, rules)
+    usual = min((0.7 if leads == "gullwing" else 0.85) * body_y.nom, 2.8 if prefix == "CP" else 2.3)
+    fp.solids = partial(model.molded_two, leads, prefix == "CP", span.nom, fp.body, lead_len.nom, lead_width.nom,
+                        height or usual)
+    return fp
 
 
 def tab_part(span: Dim, body_x: Dim, body_y: Dim, lead_len: Dim, lead_width: Dim, tab_len: Dim, tab_width: Dim,
@@ -334,7 +354,12 @@ def tab_part(span: Dim, body_x: Dim, body_y: Dim, lead_len: Dim, lead_width: Dim
     ipc = height and ipc_name("SOT" if style.upper().startswith("SOT") else "TO", pitch, (span.nom,), height,
                               count + 1, density)
     descr = f"{style}, {count} leads and a tab, {body_x.nom:g}x{body_y.nom:g} mm body, {pitch:g} mm pitch"
-    return _finish(p, name or auto, descr, style, pads, graphics, body_x, body_y, density, ipc, warnings)
+    fp = _finish(p, name or auto, descr, style, pads, graphics, body_x, body_y, density, ipc, warnings)
+    at = {n: round((n - (pins + 1) / 2) * pitch, 6) for n in range(1, pins + 1) if n not in omit}
+    usual = 1.6 if body_x.nom < 5 else 2.3 if body_x.nom < 8 else 4.4
+    fp.solids = partial(model.tab, list(at.values()), at[joined] if joined else None, span.nom, fp.body, lead_len.nom,
+                        lead_width.nom, tab_len.nom, tab_width.nom, tab_out, height or usual)
+    return fp
 
 
 BALL_ROWS = "ABCDEFGHJKLMNPRTUVWY"
@@ -405,7 +430,9 @@ def bga(body_x: Dim, body_y: Dim, ball: Dim, pitch: float, columns: int, rows: i
     layout = f"{'staggered ' if stagger else ''}{grid} grid"
     descr = f"BGA, {n} balls, {size} body, {layout}, {steps} mm pitch, {ball.nom:g} mm balls"
     auto = f"BGA-{n}_{size}_Layout{grid}_P{steps}mm{'_Stagger' if stagger else ''}{_suffix(density)}"
-    return _finish(p, name or auto, descr, "BGA", pads, graphics, body_x, body_y, density, ipc, list(p.warnings))
+    fp = _finish(p, name or auto, descr, "BGA", pads, graphics, body_x, body_y, density, ipc, list(p.warnings))
+    fp.solids = partial(model.bga, [(q.x, q.y) for q in pads], fp.body, ball.nom, height or 0.8 * ball.nom + 0.8)
+    return fp
 
 
 def _two_pads(p, name, descr, tags, pad1, body_x, body_y, density, ipc, rules) -> Footprint:
@@ -483,6 +510,11 @@ def _build(p, kind, tags, body_x, body_y, pitch, pitch_x, pins_x, pins_y, pin1, 
 
 def _shaped(pads, rules: Rules) -> list[Pad]:
     return [replace(q, corner=rules.corner, corner_max=rules.corner_max) for q in pads]
+
+
+def _leads(fp) -> list[Pad]:
+    """The pads of the leads, without the exposed pad and its paste and vias."""
+    return [q for q in fp.pads if q.number and q.layers == COPPER]
 
 
 def _finish(p, name, descr, tags, pads, graphics, body_x, body_y, density, ipc, warnings) -> Footprint:
