@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from compare_vendor import rows
+from compare_vendor import land, rows
 from ipc_pretty import Density
 
 ROWS = [pytest.param(*r, id=r[1].split()[0]) for r in rows()]
@@ -18,10 +18,11 @@ def test_pad_reaches_past_the_largest_part(maker, drawing, inputs, ref, fits):
         assert fp.pattern.x.Z > span.max
 
 
-@pytest.mark.parametrize("maker,drawing,inputs,ref,fits", [r for r in ROWS if r.values[0] == "TI" and "span" in "".join(r.values[2])])
+@pytest.mark.parametrize("maker,drawing,inputs,ref,fits", [r for r in ROWS if r.values[0] == "TI" and "span" in "".join(r.values[2])
+                                                           and r.values[1].split()[0] not in ("PK", "FN0044A")])
 def test_ti_gullwing_toe_and_width_agree(maker, drawing, inputs, ref, fits):
-    land = fits[Density.NOMINAL].pattern.x
-    assert land.Z == pytest.approx(ref[0], abs=.051) and land.X == pytest.approx(ref[2], abs=.051)
+    pad = land(drawing, fits[Density.NOMINAL])
+    assert pad.Z == pytest.approx(ref[0], abs=.051) and pad.X == pytest.approx(ref[2], abs=.051)
 
 
 @pytest.mark.parametrize("maker,drawing,inputs,ref,fits", [r for r in ROWS if not {"span", "span_x", "setback"} & r.values[2].keys()])

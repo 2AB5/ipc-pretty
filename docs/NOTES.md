@@ -23,6 +23,15 @@
   fab layer, as in KiCad's library. Pad 1 is the cathode, or the positive end of a capacitor.
 - Leads bent in under the body (SMA, tantalum) have IPC's heel on the outside. The tantalum pads match the
   land table in KEMET's T491 datasheet at all three densities.
+- SOT-223, DPAK and D2PAK: leads and tab both use the gullwing goals. The origin is halfway between the lead
+  tips and the end of the tab. KiCad puts it at the centre of the body on DPAK and D2PAK.
+- SOT-89: the middle lead runs on into the tab, so its pad reaches the tab pad.
+- J-leads (SOJ, PLCC) have the bend, and so IPC's heel, on the outside. The lead length runs from there to the
+  lead tip. Most datasheets give the contact spacing instead; the lead span minus that spacing is close.
+- Checking a footprint: a pad is fine when its outer edge, inner edge and width are between Least and Most,
+  with 0.05 mm to spare for rounding. Only pads are compared, not silkscreen, paste or courtyard.
+- BGA: lands follow the IPC-7351B table for collapsing balls, so all three densities have the same pads and
+  differ in courtyard only.
 - M and L footprints get `_M` or `_L` on the name.
 
 ## Comparison with KiCad's library
@@ -57,15 +66,18 @@ warns about. With KiCad's default 0.2 mm clearance, fine-pitch parts are reporte
 
     python tools/compare_vendor.py
 
-compares 23 TI, ADI and MACOM packages with the makers' own land patterns; the output is
+compares 27 TI, ADI and MACOM packages with the makers' own land patterns; the output is
 in `results/vendor.txt`. No-lead makers print shorter toes than IPC nominal, so `--density L` is the
 closest match there. On SOIC the heel is much longer than TI's, because IPC allows for the whole
 0.4 to 1.27 mm lead length range.
+
+SOT-223 and DPAK agree with TI within 0.05 mm at the outer edges and in width. TI's SOT-89 and PLCC pads
+are larger than ours, by 0.55 and 0.20 mm over the outer edges.
 
 For set-back terminals, IPC gives pads that stay near the terminal. MACOM's MAAM-011324 datasheet
 draws pads about 0.45 mm longer at each end, so follow the datasheet if you need that part's RF layout.
 
 ## Not covered yet
 
-SOT-specific rules, BGA, DPAK, J-lead, 3D models.
+SOT-specific rules, non-collapsing balls, 3D models.
 KiCad's library is nominal density, so M and L are checked by hand calculation and, for tantalum, with KEMET.

@@ -19,6 +19,12 @@ ADI G16 05-08-1640            8.000  5.500  0.420      8.900  5.100  0.500     +
 MACOM MAAL-011216 16-lead     3.360  2.100  0.280      3.750  2.250  0.250     +0.39 +0.15 -0.03  +0.59  +0.19  
 MACOM MAMX-011148 12-lead     3.360  1.700  0.280      3.750  2.050  0.250     +0.39 +0.35 -0.03  +0.59  +0.19  paste: only 0.15 mm of stencil between windows
 MACOM MAAP-011246 32-lead     5.360  4.000  0.280      5.750  3.800  0.250     +0.39 -0.20 -0.03  +0.59  +0.19  corner: the pads next to each corner are 0.085 mm shorter at the heel, to keep 0.15 mm between adjacent sides
+TI DCY0004A 4214843/C         7.950  3.650  0.950      8.000  4.000  0.950     +0.05 +0.35 +0.00  +0.45  -0.35  
+TI DCY0004A tab               7.950  3.650  3.250      8.000  4.000  3.200     +0.05 +0.35 -0.05  +0.45  -0.35  
+TI KVU0003A 4218915/A        11.150  5.650  1.000     11.100  5.450  0.950     -0.05 -0.20 -0.05  +0.35  -0.45  
+TI KVU0003A tab              11.150 -1.150  5.550     11.100 -2.350  5.550     -0.05 -1.20 +0.00  +0.35  -0.45  
+TI PK SOT-89                  5.500  2.500  1.000      4.950  1.050  0.650     -0.55 -1.45 -0.35  -0.15  -0.95  
+TI FN0044A 4215154/A         18.550 13.850  0.750     18.350 13.200  0.600     -0.20 -0.65 -0.15  +0.20  -0.60  corner: the pads next to each corner are 0.16 mm shorter at the heel, to keep 0.15 mm between adjacent sides
 TI RGY0016A 4225140/A         3.900  2.700  0.240      4.250  2.500  0.250     +0.35 -0.20 +0.01  +0.55  +0.15  
 TI RHL0024A 4225250/C         3.900  2.700  0.240      4.250  2.500  0.250     +0.35 -0.20 +0.01  +0.55  +0.15  
 MACOM MAAM-011324 16-lead     3.800  2.200  0.250      2.900  2.050  0.350     -0.90 -0.15 +0.10  -0.80  -1.00  corner: the pads next to each corner are 0.01 mm shorter at the heel, to keep 0.15 mm between adjacent sides

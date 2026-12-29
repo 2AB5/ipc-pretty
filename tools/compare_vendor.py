@@ -11,7 +11,7 @@ MACOM bodies are basic dimensions, so +/-0.10 mm is assumed.
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from ipc_pretty import Density, Dim, qfn, qfp, save, soic
+from ipc_pretty import Density, Dim, plcc, qfn, qfp, save, soic, tab_part
 
 
 def centre(c, length, x):
@@ -29,6 +29,14 @@ def s2083(body, inward, x):
 def sq(lo, hi):
     return dict(body_x=Dim(lo, hi), body_y=Dim(lo, hi))
 
+
+DCY = dict(span=Dim(6.7, 7.3), body_x=Dim(3.3, 3.7), body_y=Dim(6.3, 6.7), lead_len=Dim(.75, 1.15),
+           lead_width=Dim(.66, .84), tab_len=Dim(.75, 1.15), tab_width=Dim(2.9, 3.1), tab_out=1.75, pitch=2.3, pins=3)
+KVU = dict(span=Dim(9.40, 10.41), body_x=Dim(5.97, 6.22), body_y=Dim(6.35, 6.70), lead_len=Dim(1.40, 1.78),
+           lead_width=Dim(.635, .89), tab_len=Dim(5.21, 5.72), tab_width=Dim(4.953, 5.46), tab_out=1.08, pitch=2.29,
+           pins=3, omit=(2,))
+PK = dict(span=Dim(3.94, 4.25), body_x=Dim(2.4, 2.6), body_y=Dim(4.4, 4.6), lead_len=Dim(.8, 1.2),
+          lead_width=Dim(.36, .56), tab_len=Dim(2.0, 3.1), tab_width=Dim(1.4, 1.8), tab_out=.6, pitch=1.5, pins=3, joined=2)
 
 # maker, drawing, function, inputs, printed land pattern as Z, G, X
 PARTS = [
@@ -75,6 +83,16 @@ PARTS = [
      pitch=.5, pins_x=3, pins_y=3, ep=(1.5, 1.5)), s2083(3, .65, .28)),
     ("MACOM", "MAAP-011246 32-lead", qfn, dict(**sq(4.9, 5.1), lead_len=Dim(.40, .60), lead_width=Dim(.12, .28),
      pitch=.5, pins_x=8, pins_y=8, ep=(3.0, 3.0)), s2083(5, .50, .28)),
+    # Leads and tab are printed separately. TI gives only the smallest foot (DCY) or tab length (KVU), so the
+    # largest is assumed to be about 0.4 to 0.5 mm more.
+    ("TI", "DCY0004A 4214843/C", tab_part, DCY, centre(5.8, 2.15, .95)),
+    ("TI", "DCY0004A tab", tab_part, DCY, centre(5.8, 2.15, 3.25)),
+    ("TI", "KVU0003A 4218915/A", tab_part, KVU, edges(11.15, 5.65, 1.0)),
+    ("TI", "KVU0003A tab", tab_part, KVU, edges(11.15, -1.15, 5.55)),
+    ("TI", "PK SOT-89", tab_part, PK, edges(5.5, 2.5, 1.0)),
+    # The lead length is the span minus the 14.79 to 16.20 mm between the contact points, taken as 1.8 to 2.2.
+    ("TI", "FN0044A 4215154/A", plcc, dict(**sq(16.51, 16.66), span_x=Dim(17.40, 17.65), span_y=Dim(17.40, 17.65),
+     lead_len=Dim(1.8, 2.2), lead_width=Dim(.33, .53), pitch=1.27, pins_x=11, pins_y=11), centre(16.2, 2.35, .75)),
     # Uneven rows. The printed spacing is for the left and right columns.
     ("TI", "RGY0016A 4225140/A", qfn, dict(body_x=Dim(3.35, 3.65), body_y=Dim(3.85, 4.15), lead_len=Dim(.3, .5),
      lead_width=Dim(.18, .30), pitch=.5, pitch_x=1.5, pins_x=2, pins_y=6, pin1_top=True, ep=(2.05, 2.55)),
@@ -89,6 +107,10 @@ PARTS = [
 ]
 
 
+def land(drawing, fp):
+    return fp.pattern.tab if drawing.endswith(" tab") else fp.pattern.x
+
+
 def rows():
     for maker, drawing, make, inputs, ref in PARTS:
         fits = {d: make(**inputs, density=d, name=drawing.split()[0]) for d in Density}
@@ -99,7 +121,7 @@ if __name__ == "__main__":
     print(f"{'part':28}{'maker  Z     G     X':>22}   {'ipc_pretty N Z  G     X':>22}   {'dZ':>6}{'dG':>6}{'dX':>6}"
           f"{'dZ M':>7}{'dZ L':>7}")
     for maker, drawing, inputs, ref, fits in rows():
-        lands = {d: (f.pattern.x.Z, f.pattern.x.G, f.pattern.x.X) for d, f in fits.items()}
+        lands = {d: (q.Z, q.G, q.X) for d, q in ((d, land(drawing, f)) for d, f in fits.items())}
         n = lands[Density.NOMINAL]
         print(f"{maker + ' ' + drawing:28}" + "".join(f"{v:7.3f}" for v in ref) + "    " +
               "".join(f"{v:7.3f}" for v in n) + "    " + "".join(f"{a - b:+6.2f}" for a, b in zip(n, ref)) +
