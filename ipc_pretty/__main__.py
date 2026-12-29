@@ -5,7 +5,8 @@ import argparse
 import sys
 
 from .dims import Dim
-from .footprint import PASTE_COVERAGE, VIA_DRILL, Vias, CHIP_KINDS, MOLDED_KINDS, chip_part, molded_part, qfn, qfp, soic
+from .footprint import (CHIP_KINDS, MOLDED_KINDS, PASTE_COVERAGE, VIA_DRILL, Vias, bga, chip_part, molded_part, qfn, qfp,
+                        plcc, soic, soj, tab_part)
 from .goals import Density
 from .kicad_mod import save
 
@@ -92,6 +93,15 @@ def _parser() -> argparse.ArgumentParser:
     q.add_argument("--span", type=dim, required=True, help="lead tip to lead tip, or its width with --span-y")
     q.add_argument("--span-y", type=dim, help="lead span in height when it differs from the width")
     q.add_argument("--style", default="QFP", help="name prefix, such as LQFP (default: %(default)s)")
+    for family, text in (("soj", "SOJ"), ("plcc", "PLCC, with pin 1 in the middle of the top row")):
+        q = sub.add_parser(family, parents=[leads, common], help=text, description=DIMS +
+                           " --lead-len runs from the outside of the bend to the lead tip.")
+        q.add_argument("--span", type=dim, required=True, help="over the outside of the leads")
+        if family == "soj":
+            q.add_argument("--total-pins", type=int, required=True, help="all positions, including any in --omit")
+        else:
+            q.add_argument("--pins", type=pair(int), required=True, metavar="XxY", help=PER_SIDE)
+            q.add_argument("--span-y", type=dim, help="lead span in height when it differs from the width")
     q = sub.add_parser("chip", parents=[common], description=DIMS,
                        help="chip resistor, capacitor, inductor, diode or LED")
     q.add_argument("--prefix", choices=CHIP_KINDS, default="R", help="default: %(default)s")
@@ -108,6 +118,35 @@ def _parser() -> argparse.ArgumentParser:
     q.add_argument("--leads", choices=("molded", "gullwing"), default="molded",
                    help="bent in under the body, or outward as on SOD-123 (default: %(default)s)")
     q.add_argument("--style", default="", help="package for the name, such as SMA")
+    q = sub.add_parser("tab", parents=[common], description=DIMS, help="SOT-223, SOT-89, DPAK, D2PAK")
+    q.add_argument("--span", type=dim, required=True, help="lead tips to the end of the tab")
+    q.add_argument("--body", type=dim, required=True, help="body size along the leads, without the tab")
+    q.add_argument("--body-y", type=dim, required=True, help="body size across the leads")
+    q.add_argument("--lead-len", type=dim, required=True, help="part of the lead that is soldered")
+    q.add_argument("--lead-width", type=dim, required=True)
+    q.add_argument("--tab-len", type=dim, required=True, help="soldered length of the tab, from its end")
+    q.add_argument("--tab-width", type=dim, required=True)
+    q.add_argument("--tab-out", type=float, required=True, help="how far the tab sticks out of the body")
+    q.add_argument("--pitch", type=float, required=True)
+    q.add_argument("--leads", type=int, required=True, help="lead positions, including any in --omit")
+    q.add_argument("--omit", type=numbers, default=(), metavar="N,N", help="positions that have no lead")
+    q.add_argument("--tab-number", type=int, default=0, help="default: the omitted lead's number, or the next one")
+    q.add_argument("--joined", type=int, default=0, help="the lead that runs on into the tab, 2 on SOT-89")
+    q.add_argument("--vias", type=pair(int), metavar="XxY", help="thermal vias in the tab, such as 3x3")
+    q.add_argument("--via-drill", type=float, default=VIA_DRILL, help="hole diameter (default: %(default)s)")
+    q.add_argument("--via-pitch", type=float, help="default: spread evenly over the tab")
+    q.add_argument("--paste-coverage", type=float, default=PASTE_COVERAGE, help="default: %(default)s")
+    q.add_argument("--style", default="TO-252", help="name prefix, such as SOT-223 (default: %(default)s)")
+    q = sub.add_parser("bga", parents=[common], description=DIMS, help="BGA")
+    q.add_argument("--body", type=dim, required=True, help="body size, or its width when --body-y is given")
+    q.add_argument("--body-y", type=dim, help="body height when it differs from the width")
+    q.add_argument("--ball", type=dim, required=True, help="ball diameter before soldering")
+    q.add_argument("--pitch", type=float, required=True)
+    q.add_argument("--grid", type=pair(int), required=True, metavar="CxR", help="columns x rows, such as 12x12")
+    q.add_argument("--pitch-y", type=float, help="distance between the rows when it differs")
+    q.add_argument("--stagger", choices=("A1", "A2"), default="",
+                   help="only every second position has a ball, starting with this one")
+    q.add_argument("--omit", default="", metavar="A1,D4-G7", help="balls, or blocks of balls, that are not there")
     return parser
 
 
@@ -118,6 +157,14 @@ def _make(a):
     if a.family == "molded":
         return molded_part(a.span, a.body, a.body_y, a.lead_len, a.lead_width, prefix=a.prefix, leads=a.leads,
                            style=a.style, **out)
+    if a.family == "bga":
+        return bga(a.body, a.body_y or a.body, a.ball, a.pitch, *a.grid, pitch_y=a.pitch_y,
+                   stagger=a.stagger, omit=tuple(a.omit.replace(",", " ").split()),
+                   **out)
+    if a.family == "tab":
+        return tab_part(a.span, a.body, a.body_y, a.lead_len, a.lead_width, a.tab_len, a.tab_width, a.tab_out, a.pitch,
+                        a.leads, omit=a.omit, tab_number=a.tab_number, joined=a.joined, style=a.style,
+                        paste_coverage=a.paste_coverage, vias=a.vias and Vias(*a.vias, a.via_drill, a.via_pitch), **out)
     out.update(ep=a.ep, ep_mask=a.ep_mask, vias=a.vias and Vias(*a.vias, a.via_drill, a.via_pitch),
                omit=a.omit, keep_numbers=a.keep_numbers, paste_windows=a.paste_windows,
                paste_coverage=a.paste_coverage)
@@ -125,6 +172,10 @@ def _make(a):
     lead = a.lead_len, a.lead_width, a.pitch
     if a.family == "qfn":
         return qfn(*body, *lead, *a.pins, setback=a.setback, pitch_x=a.pitch_x, pin1_top=a.pin1_top, **out)
+    if a.family == "soj":
+        return soj(*body, a.span, *lead, a.total_pins, **out)
+    if a.family == "plcc":
+        return plcc(*body, a.span, a.span_y or a.span, *lead, *a.pins, **out)
     if a.family == "soic":
         return soic(*body, a.span, *lead, a.total_pins, style=a.style, **out)
     return qfp(*body, a.span, a.span_y or a.span, *lead, *a.pins, style=a.style, **out)
@@ -144,7 +195,7 @@ def main(argv=None) -> int:
         path = save(fp, a.out, overwrite=a.force)
     except FileExistsError as e:
         parser.exit(1, f"error: {e}; use --force to replace it\n")
-    except ValueError as e:
+    except (OSError, ValueError) as e:
         parser.exit(1, f"error: {e}\n")
     print(path)
     for w in fp.warnings:

@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from .dims import Dim
 from .families import MakerPads, Rules
-from .footprint import Vias, chip_part, molded_part, qfn, qfp, soic
+from .footprint import Vias, bga, chip_part, molded_part, plcc, qfn, qfp, soic, soj, tab_part
 from .goals import Density
 
 DENSITIES = [("N", "N: nominal"), ("M", "M: most, largest pads"), ("L", "L: least, smallest pads")]
@@ -51,6 +51,8 @@ def exposed_pad(w, h):
 OMIT = [param("STRING", "omit", "Omit pins", "PADS", "", "Positions without a pin, for example 5 for SOT-23-5, or 2,7"),
         param("BOOL", "keep_numbers", "Keep nos.", "PADS", False,
               "On: pins after an empty position keep their numbers")]
+J_LENGTH = ("From the outside of the bend to the tip under the body. Without it in the datasheet, use the lead span "
+            "minus the spacing between the contact points")
 COMMON = [param("ENUM", "density", "Density", "RULES", 0, "IPC-7351B density level", choices=DENSITIES),
           mm("height", "Height", "PACKAGE", 0, "Maximum height, only for the IPC name; 0 leaves it out"),
           param("STRING", "name", "Name", "METADATA", "", "Empty: named from the dimensions")]
@@ -108,6 +110,60 @@ FAMILIES = {
         *span("body_y", "body Y", "Body width", 2.54, 2.79),
         *span("lead_len", "lead L", "Length of the lead under the part", 0.76, 1.52),
         *span("lead_width", "lead W", "Lead width", 1.25, 1.65), *COMMON]),
+    "soj": ("IPC-7351 SOJ", [
+        *span("body_x", "body X", "Body size, left to right", 7.49, 7.75),
+        *span("body_y", "body Y", "Body size, top to bottom", 18.29, 18.54),
+        *span("span_x", "span X", "Over the outside of the leads", 8.38, 8.64),
+        *span("lead_len", "lead L", J_LENGTH, 1.6, 1.9),
+        *span("lead_width", "lead W", "Lead width", 0.38, 0.51),
+        param("INTEGER", "pins", "Pins", "PADS", 28, "Total, empty positions included", min=2, max=400,
+              multiple=2),
+        mm("pitch", "Pitch", "PADS", 1.27), *OMIT, *COMMON]),
+    "plcc": ("IPC-7351 PLCC", [
+        *span("body_x", "body X", "Body size, left to right", 16.5, 16.7),
+        *span("body_y", "body Y", "Body size, top to bottom", 16.5, 16.7),
+        *span("span_x", "span X", "Over the outside of the leads, left to right", 17.40, 17.65),
+        *span("span_y", "span Y", "Over the outside of the leads, top to bottom", 17.40, 17.65),
+        *span("lead_len", "lead L", J_LENGTH, 1.8, 2.2),
+        *span("lead_width", "lead W", "Lead width", 0.33, 0.53),
+        count("pins_x", "Pins X", 11, 1, "Pins in the top row and in the bottom row; pin 1 is in the middle"),
+        count("pins_y", "Pins Y", 11, 1, "Pins in each side column"),
+        mm("pitch", "Pitch", "PADS", 1.27), *OMIT, *COMMON]),
+    "tab": ("IPC-7351 SOT-223 / SOT-89 / DPAK", [
+        param("STRING", "style", "Package", "METADATA", "TO-252", "Start of the footprint name, such as SOT-223"),
+        *span("span_x", "span X", "Lead tips to the end of the tab", 9.4, 10.41),
+        *span("body_x", "body X", "Body size along the leads, without the tab", 5.97, 6.22),
+        *span("body_y", "body Y", "Body size across the leads", 6.35, 6.73),
+        *span("lead_len", "lead L", "Length of the lead foot", 1.4, 1.78),
+        *span("lead_width", "lead W", "Lead width", 0.64, 0.89),
+        *span("tab_len", "tab L", "Soldered length of the tab, from its end", 5.21, 5.72),
+        *span("tab_width", "tab W", "Tab width", 4.95, 5.46),
+        mm("tab_out", "Tab out", "PACKAGE", 1.08, "How far the tab sticks out of the body"),
+        param("INTEGER", "pins", "Leads", "PADS", 3, "Lead positions, empty ones included", min=1, max=100),
+        mm("pitch", "Pitch", "PADS", 2.29),
+        param("STRING", "omit", "Omit leads", "PADS", "2", "Positions without a lead, such as 2 for a DPAK"),
+        param("INTEGER", "tab_number", "Tab no.", "PADS", 0,
+              "Pad number of the tab; 0 takes the omitted lead's number, or the next one", min=0, max=999),
+        param("INTEGER", "joined", "Joined lead", "PADS", 0,
+              "The lead that runs on into the tab, 2 on SOT-89; 0 for none", min=0, max=100),
+        param("REAL", "paste", "Tab paste %", "PADS", 65.0, "Share of a large tab pad that gets paste",
+              min=10.0, max=100.0),
+        count("vias_x", "Vias X", 0, 0, "Thermal vias along the tab; 0 means none"),
+        count("vias_y", "Vias Y", 0, 0, "Thermal vias across the tab; 0 means none"),
+        mm("via_drill", "Via drill", "PADS", 0.3, "Hole diameter; the copper is 0.3 mm larger"),
+        mm("via_pitch", "Via pitch", "PADS", 0, "0 spreads the vias evenly over the tab"), *COMMON]),
+    "bga": ("IPC-7351 BGA", [
+        *span("body_x", "body X", "Body size, left to right", 9.9, 10.1),
+        *span("body_y", "body Y", "Body size, top to bottom", 9.9, 10.1),
+        *span("ball", "ball", "Ball diameter before soldering", 0.45, 0.55),
+        param("INTEGER", "pins_x", "Columns", "PADS", 12, "Balls in a row, numbered 1, 2, 3", min=1, max=60),
+        param("INTEGER", "pins_y", "Rows", "PADS", 12, "Rows of balls, lettered A, B, C", min=1, max=60),
+        mm("pitch", "Pitch", "PADS", 0.8),
+        mm("pitch_y", "Pitch Y", "PADS", 0, "Distance between the rows; 0 means the same pitch"),
+        param("ENUM", "stagger", "Balls", "PADS", 0, "Staggered: every second position is empty",
+              choices=[("", "Every position"), ("A1", "Staggered, from A1"), ("A2", "Staggered, from A2")]),
+        param("STRING", "omit", "Omit balls", "PADS", "", "Balls that are not there: A1, or a block such as D4-G7"),
+        *COMMON]),
 }
 
 
@@ -138,6 +194,10 @@ def build(family: str, v: dict, rules: Rules = Rules(), maker: MakerPads | None 
         return molded_part(dim("span_x"), dim("body_x"), dim("body_y"), dim("lead_len"), dim("lead_width"),
                            prefix=v["prefix"], leads=v["leads"], style=v["style"].strip() if v["prefix"] == "D" else "",
                            **common)
+    if family == "bga":
+        return bga(dim("body_x"), dim("body_y"), dim("ball"), v["pitch"], v["pins_x"], v["pins_y"],
+                   pitch_y=v["pitch_y"] or None, stagger=v["stagger"],
+                   omit=tuple(v["omit"].replace(",", " ").split()), **common)
     try:
         omit = tuple(int(n) for n in v["omit"].replace(",", " ").split())
     except ValueError:
@@ -148,10 +208,23 @@ def build(family: str, v: dict, rules: Rules = Rules(), maker: MakerPads | None 
             raise ValueError(f"give both {parts} of the {label}, or set both to 0")
         return (v[a], v[b]) if v[a] else None
 
+    if family in ("soj", "plcc"):
+        lead = dim("lead_len"), dim("lead_width"), v["pitch"]
+        common.update(omit=omit, keep_numbers=v["keep_numbers"])
+        if family == "soj":
+            return soj(dim("body_x"), dim("body_y"), dim("span_x"), *lead, v["pins"], **common)
+        return plcc(dim("body_x"), dim("body_y"), dim("span_x"), dim("span_y"), *lead, v["pins_x"], v["pins_y"],
+                    **common)
     vias = pair("vias_x", "vias_y", "thermal vias", "the X and the Y count")
-    common.update(omit=omit, keep_numbers=v["keep_numbers"], ep=pair("ep_w", "ep_h", "exposed pad"),
-                  ep_mask=pair("mask_w", "mask_h", "mask opening"), paste_coverage=v["paste"] / 100,
+    common.update(omit=omit, paste_coverage=v["paste"] / 100,
                   vias=vias and Vias(*vias, v["via_drill"], v["via_pitch"] or None))
+    if family == "tab":
+        return tab_part(dim("span_x"), dim("body_x"), dim("body_y"), dim("lead_len"), dim("lead_width"), dim("tab_len"),
+                        dim("tab_width"), v["tab_out"], v["pitch"], v["pins"], tab_number=v["tab_number"],
+                        joined=v["joined"],
+                        style=v["style"].strip() or "TO-252", **common)
+    common.update(keep_numbers=v["keep_numbers"], ep=pair("ep_w", "ep_h", "exposed pad"),
+                  ep_mask=pair("mask_w", "mask_h", "mask opening"))
     body, lead = (dim("body_x"), dim("body_y")), (dim("lead_len"), dim("lead_width"), v["pitch"])
     if family == "qfn":
         return qfn(*body, *lead, v["pins_x"], v["pins_y"], setback=dim("setback"), pitch_x=v["pitch_x"] or None,

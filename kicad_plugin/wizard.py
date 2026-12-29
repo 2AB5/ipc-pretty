@@ -86,6 +86,8 @@ def pad_message(p) -> dict:
     # KiCad keeps the shape of a normal pad stack on F.Cu, also for pads with only paste or mask.
     shape = {"layer": "BL_F_Cu", "shape": "PSS_ROUNDRECT" if ratio else "PSS_RECTANGLE", "size": xy(p.w, p.h),
              "cornerRoundingRatio": ratio}
+    if ratio >= 0.5 and p.w == p.h:
+        shape.update(shape="PSS_CIRCLE", cornerRoundingRatio=0)
     stack = {"type": "PST_NORMAL", "layers": layer_names(p.layers), "copperLayers": [shape]}
     if p.drill:
         shape.update(shape="PSS_CIRCLE", cornerRoundingRatio=0)

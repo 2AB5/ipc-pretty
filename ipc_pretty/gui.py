@@ -28,6 +28,18 @@ TABLE = {
              ("A", "Height", "height")],
     "molded": [("E", "Overall length", "span_x"), ("D", "Body length", "body_x"), ("W", "Body width", "body_y"),
                ("L", "Lead length", "lead_len"), ("b", "Lead width", "lead_width"), ("A", "Height", "height")],
+    "soj": [("E", "Lead span", "span_x"), ("E1", "Body X", "body_x"), ("D", "Body Y", "body_y"),
+            ("L", "Lead length", "lead_len"), ("b", "Lead width", "lead_width"), ("e", "Pitch", "pitch"),
+            ("A", "Height", "height")],
+    "plcc": [("D", "Lead span X", "span_x"), ("E", "Lead span Y", "span_y"), ("D1", "Body X", "body_x"),
+             ("E1", "Body Y", "body_y"), ("L", "Lead length", "lead_len"), ("b", "Lead width", "lead_width"),
+             ("e", "Pitch", "pitch"), ("A", "Height", "height")],
+    "tab": [("H", "Overall length", "span_x"), ("D", "Body X", "body_x"), ("E", "Body Y", "body_y"),
+            ("L", "Lead foot length", "lead_len"), ("b", "Lead width", "lead_width"), ("e", "Lead pitch", "pitch"),
+            ("L1", "Tab length", "tab_len"), ("b1", "Tab width", "tab_width"), ("F", "Tab outside body", "tab_out"),
+            ("A", "Height", "height")],
+    "bga": [("D", "Body X", "body_x"), ("E", "Body Y", "body_y"), ("b", "Ball diameter", "ball"),
+            ("e", "Pitch", "pitch"), ("A", "Height", "height")],
 }
 TAB_FIELDS = ("ep_w", "ep_h", "mask_w", "mask_h", "paste", "vias_x", "vias_y", "via_drill", "via_pitch")
 OPTIONAL = {"setback", "ep_w", "ep_h", "height"}
@@ -38,9 +50,13 @@ ROWS = {
     "mask_w": ("Mask opening X, Y", "mask_w", "mask_h"), "vias_x": ("Thermal vias X, Y", "vias_x", "vias_y"),
     "via_drill": ("Via drill, pitch", "via_drill", "via_pitch"), "paste": ("Exposed pad paste, %", "paste"),
     "keep_numbers": ("Keep pin numbers", "keep_numbers"), "pin1_top": ("Pin 1 in top row", "pin1_top"),
-    "pitch_x": ("Pitch of top rows", "pitch_x"),
+    "pitch_x": ("Pitch of top rows", "pitch_x"), "tab_number": ("Pad number of the tab", "tab_number"),
+    "joined": ("Lead joined to the tab", "joined"), "pitch_y": ("Pitch of the rows", "pitch_y"),
+    "stagger": ("Balls", "stagger"),
 }
-WITH_TABLE = ("pins_x", "pins", "prefix", "leads", "style", "density")
+OWN_ROWS = {("tab", "pins"): ("Lead positions", "pins"), ("tab", "paste"): ("Tab paste, %", "paste"),
+            ("bga", "pins_x"): ("Columns, rows", "pins_x", "pins_y")}
+WITH_TABLE = ("pins_x", "joined", "stagger", "pins", "prefix", "leads", "style", "density")
 RULES = (("pad_gap", "Pad to pad", "Closer pads give a warning"),
          ("ep_gap", "Pad to exposed pad", "Calculated pads are shortened to keep this gap"),
          ("silk_gap", "Silkscreen to pad", "Copper edge to silkscreen edge"),
@@ -50,8 +66,9 @@ RULES = (("pad_gap", "Pad to pad", "Closer pads give a warning"),
 # Millimetres in one unit, decimals shown, and preview grid steps. Every 0.0001 mm survives a change of unit.
 UNITS = {"mm": (1, 4, (0.1, 0.5, 1, 5, 10, 50)), "mil": (0.0254, 3, (5, 10, 50, 100, 500, 1000)),
          "inch": (25.4, 6, (0.005, 0.01, 0.05, 0.1, 0.5, 1))}
-MAKER = (("length", "Pad length"), ("width", "Pad width"), ("gap", "Gap, left to right pads"),
-         ("gap_y", "Gap, top to bottom pads"), ("ep_w", "Exposed pad X"), ("ep_h", "Exposed pad Y"))
+MAKER = (("length", "Pad length"), ("width", "Pad width, or diameter"), ("gap", "Gap, left to right pads"),
+         ("gap_y", "Gap, top to bottom pads"), ("ep_w", "Exposed pad X"), ("ep_h", "Exposed pad Y"),
+         ("tab_length", "Tab pad length"), ("tab_width", "Tab pad width"))
 
 BACK, GRID = "#001023", "#12304a"
 COLOURS = {"F.Cu": "#c83434", "F.Paste": "#d9a3a3", "F.Mask": "#b46ad0", "F.SilkS": "#f2eda1", "F.Fab": "#8f8f8f",
@@ -305,10 +322,12 @@ class App(ttk.Frame):
             var.set("" if value is None else show(value * 100) if key == "corner" else self.text(value))
 
     def switch_pads(self):
-        if self.use_maker.get() and not self.maker["length"].get() and self.footprint:
-            p, start = self.footprint.pattern, {}
+        if self.use_maker.get() and not self.maker["width"].get() and self.footprint:
+            p = self.footprint.pattern
             land = p.x or p.y
-            start = {"length": land.length, "width": land.X, "gap": land.G}
+            start = {"length": land.length, "width": land.X, "gap": land.G} if land else {"width": p.ball}
+            if p.tab:
+                start.update(gap=(p.x.G + p.tab.G) / 2, tab_length=p.tab.length, tab_width=p.tab.X)
             if p.x and p.y:
                 start["gap_y"] = p.y.G
             for key, value in start.items():
@@ -317,9 +336,18 @@ class App(ttk.Frame):
         self.refresh()
 
     def show_maker(self):
-        rows = {"gap_y": self.family in ("qfn", "qfp"), "ep_w": self.has_tab.get(), "ep_h": self.has_tab.get()}
         for key, entry in self.maker_entries.items():
-            entry.state(["!disabled" if self.use_maker.get() and rows.get(key, True) else "disabled"])
+            entry.state(["!disabled" if self.use_maker.get() and key in self.maker_rows() else "disabled"])
+
+    def maker_rows(self) -> set:
+        if self.family == "bga":
+            return {"width"}
+        rows = {"length", "width", "gap"}
+        if self.family == "tab":
+            return rows | {"tab_length", "tab_width"}
+        if self.family in ("qfn", "qfp", "plcc"):
+            rows.add("gap_y")
+        return rows | {"ep_w", "ep_h"} if "ep_w" in self.kinds and self.has_tab.get() else rows
 
     def show_sizes(self):
         for child in self.sizes.winfo_children():
@@ -327,10 +355,17 @@ class App(ttk.Frame):
         if not self.footprint:
             return
         p = self.footprint.pattern
-        sides = [(name, land) for name, land in (("Left, right", p.x), ("Top, bottom", p.y)) if land]
+        if p.ball:
+            for column, text in enumerate((f"Pad diameter, {self.shown_unit}", self.text(p.ball))):
+                ttk.Label(self.sizes, text=text).grid(row=0, column=column, sticky="w", padx=(16 * column, 0))
+            return
+        sides = [(name, land) for name, land in (("Leads" if p.tab else "Left, right", p.x), ("Top, bottom", p.y),
+                                                 ("Tab", p.tab)) if land]
         lines = [(self.shown_unit, *(name for name, _ in sides))]
         for label, get in (("Pad length", lambda q: q.length), ("Pad width", lambda q: q.X), ("Gap", lambda q: q.G),
                            ("Centre to centre", lambda q: 2 * q.center), ("Outside to outside", lambda q: q.Z)):
+            if p.tab and label in ("Gap", "Centre to centre"):  # different on each side of the origin
+                continue
             lines.append((label, *(self.text(get(land)) for _, land in sides)))
         for row, line in enumerate(lines):
             for column, text in enumerate(line):
@@ -400,7 +435,7 @@ class App(ttk.Frame):
         for p in sorted(FAMILIES[family][1], key=lambda p: p["key"] == "density"):
             if p["key"] in done:
                 continue
-            label, *keys = ROWS.get(p["key"], (p["name"], p["key"]))
+            label, *keys = OWN_ROWS.get((family, p["key"])) or ROWS.get(p["key"], (p["name"], p["key"]))
             done.update(keys)
             if p["key"] in WITH_TABLE:
                 below += 1
@@ -412,7 +447,7 @@ class App(ttk.Frame):
                 ttk.Label(parent, text=label).grid(row=row, column=0, sticky="w", padx=(0, 12))
             for column, key in enumerate(keys, first):
                 self._field(parent, key, start[key], row, column, 2 if len(keys) == 1 else 1)
-        self.has_tab = tk.BooleanVar(value=bool(start.get("ep_w")))
+        self.has_tab = tk.BooleanVar(value=bool(start.get("ep_w", True)))
         if "ep_w" in self.kinds:
             ttk.Checkbutton(self.table, text="With exposed pad (thermal tab)", variable=self.has_tab,
                             command=self.switch_tab).grid(row=below + 1, column=0, columnspan=6, sticky="w",
@@ -520,8 +555,10 @@ class App(ttk.Frame):
         maker = None
         if self.use_maker.get():
             get = lambda key: self.mm(self.maker[key].get(), dict(MAKER)[key])
-            maker = MakerPads(get("gap"), get("length"), get("width"),
-                              get("gap_y") if self.maker["gap_y"].get().strip() else None)
+            rows = self.maker_rows() - {"ep_w", "ep_h"}
+            if not self.maker["gap_y"].get().strip():
+                rows.discard("gap_y")
+            maker = MakerPads(**{key: get(key) for key in rows})
         return dict(rules=Rules(**rules), maker=maker)
 
     def make(self, **changes):
@@ -559,18 +596,21 @@ class App(ttk.Frame):
     def show_drawing(self):
         """Draw the typed sizes, or the example's where a field is empty."""
         sizes, example = {}, defaults(self.family)
-        for key in [k for _, _, k in TABLE[self.family]] + ["pins", "pins_x", "pins_y"]:
+        for key in [k for _, _, k in TABLE[self.family]] + ["pins", "pins_x", "pins_y", "joined"]:
             low, high = example.get(key + "_min"), example.get(key + "_max")
             if key in self.kinds or low is not None:
                 sizes[key] = example[key] if key in self.kinds else (low + high) / 2
                 try:
-                    read = number if key.startswith("pins") else self.mm
+                    read = number if key.startswith(("pins", "joined")) else self.mm
                     sizes[key] = read(self.vars[key if key in self.kinds else key + "_nom"].get())
                 except ValueError:
                     pass
         for key, body in (("ep_w", "body_x"), ("ep_h", "body_y")):
             if key in sizes:
                 sizes[key] = (sizes[key] or sizes[body] / 2) if self.has_tab.get() else 0
+        if self.family == "bga":
+            sizes["stagger"] = next(i for i, label in self.kinds["stagger"]["limits"]["choices"]
+                                    if label == self.vars["stagger"].get())
         kind = self.vars["prefix"].get() if "prefix" in self.vars else ""
         self.drawing.show(self.family, sizes, {"Diode": "K", "LED": "K", "Tantalum capacitor": "+"}.get(kind, ""))
 

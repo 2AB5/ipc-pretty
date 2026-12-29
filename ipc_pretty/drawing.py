@@ -49,7 +49,8 @@ class PackageView(tk.Canvas):
         box = lambda x0, y0, x1, y1, **style: self.create_rectangle(
             cx + x0 * k, cy + y0 * k, cx + x1 * k, cy + y1 * k, **style)
         bx, by = body_x / 2, body_y / 2
-        box(-bx, -by, bx, by, fill=BODY, outline=INK, width=2)
+        if self.family != "tab":
+            box(-bx, -by, bx, by, fill=BODY, outline=INK, width=2)
         near_x, near_y = cy + span_y / 2 * k + 24, cx + span_x / 2 * k + 24
         X, Y = lambda x: cx + x * k, lambda y: cy + y * k
 
@@ -63,6 +64,37 @@ class PackageView(tk.Canvas):
             self.across("terminal", X(-bx), X(-bx + t), Y(-by) - 18, Y(-by))
             return
 
+        if self.family == "tab":
+            tip, out = span_x / 2, v["tab_out"]
+            edge, half = tip - out, v["tab_width"] / 2
+            ys, b = fewer(v["pins"], v["pitch"], v["lead_width"])
+            for y in ys:
+                box(-tip, y - b / 2, edge - body_x, y + b / 2, fill=LEAD, outline=INK)
+            box(edge, -half, tip, half, fill=LEAD, outline=INK)
+            box(edge - body_x, -by, edge, by, fill=BODY, outline=INK, width=2)
+            box(tip - v["tab_len"], -half, tip, half, outline=INK, dash=(4, 3))
+            if 1 <= v.get("joined", 0) <= len(ys) == v["pins"]:
+                y = ys[int(v["joined"]) - 1]
+                box(edge - body_x, y - b / 2, max(tip - v["tab_len"], edge - body_x), y + b / 2, outline=INK,
+                    dash=(4, 3))
+            for y in ys:
+                box(-tip, y - b / 2, -tip + v["lead_len"], y + b / 2, outline=INK, dash=(4, 3))
+            above, beside = Y(-by) - 18, X(-tip) - 20
+            self.across("body_x", X(edge - body_x), X(edge), near_x, Y(by))
+            self.across("span_x", X(-tip), X(tip), near_x + 24, Y(half))
+            self.down("body_y", Y(-by), Y(by), near_y, X(edge))
+            self.down("tab_width", Y(-half), Y(half), X(edge - body_x * 0.3))
+            self.across("tab_len", X(tip - v["tab_len"]), X(tip), Y(by * 0.45))
+            self.across("tab_out", X(edge), X(tip), above, Y(-half))
+            if ys:
+                self.across("lead_len", X(-tip), X(-tip + v["lead_len"]), above, Y(ys[0] - b / 2))
+                self.down("lead_width", Y(ys[-1] - b / 2), Y(ys[-1] + b / 2), beside, X(-tip))
+                if len(ys) > 1:
+                    self.down("pitch", Y(ys[0]), Y(ys[1]), beside, X(-tip))
+            if v["pins"] > MOST_PINS:
+                self.create_text(8, h - 6, anchor="sw", text="Fewer leads drawn", fill="#777777")
+            return
+
         if self.family == "molded":
             b, tip = v["lead_width"] / 2, span_x / 2
             for s in (-1, 1):
@@ -74,6 +106,29 @@ class PackageView(tk.Canvas):
             self.down("body_y", Y(-by), Y(by), near_y, X(bx))
             self.across("lead_len", X(-tip), X(-tip + v["lead_len"]), Y(-by) - 18, Y(-b))
             self.down("lead_width", Y(-b), Y(b), X(-tip) - 20, X(-tip))
+            return
+
+        if self.family == "bga":
+            xs, d = fewer(v["pins_x"], v["pitch"], v["ball"])
+            ys, d_rows = fewer(v["pins_y"], v["pitch"], v["ball"])
+            r = min(d, d_rows) / 2
+            for i, x in enumerate(xs):
+                for j, y in enumerate(ys):
+                    if v.get("stagger") and (i + j) % 2 != (v["stagger"] == "A2"):
+                        continue
+                    self.create_oval(X(x - r), Y(y - r), X(x + r), Y(y + r), fill=LEAD, outline=INK)
+            self.create_oval(X(-bx) + 5, Y(-by) + 5, X(-bx) + 13, Y(-by) + 13, fill=INK, outline="")
+            self.across("body_x", X(-bx), X(bx), near_x, Y(by))
+            self.down("body_y", Y(-by), Y(by), near_y, X(bx))
+            if xs and ys:
+                last = len(xs) - 1
+                if v.get("stagger") and last and last % 2 != (v["stagger"] == "A2"):
+                    last -= 1
+                self.across("ball", X(xs[last] - r), X(xs[last] + r), Y(-by) - 18, Y(ys[0]))
+                if len(ys) > 1:
+                    self.down("pitch", Y(ys[0]), Y(ys[1]), X(-bx) - 20, X(xs[0]))
+            if max(v["pins_x"], v["pins_y"]) > MOST_PINS:
+                self.create_text(8, 6, anchor="nw", text="Fewer balls drawn", fill="#777777")
             return
 
         gull = self.family != "qfn"
@@ -94,6 +149,8 @@ class PackageView(tk.Canvas):
                 box(x - b_rows / 2, s * (tip_y - length), x + b_rows / 2, s * tip_y, fill=LEAD, outline=INK)
         r = 4
         dot = (X(-bx) + 12, Y(-by) + 12) if gull else (X(-tip_x + length) + 9, Y(-tip_y + (length if xs else 0)) + 9)
+        if self.family == "plcc":
+            dot = X(0), Y(-tip_y + length) + 9
         self.create_oval(dot[0] - r, dot[1] - r, dot[0] + r, dot[1] + r, fill=INK, outline="")
 
         ep_x, ep_y = v.get("ep_w", 0) / 2, v.get("ep_h", 0) / 2

@@ -39,6 +39,34 @@
             "name": "IPC-7351 Diode / tantalum",
             "description": "Molded diodes and tantalum capacitors with a polarity mark",
             "entrypoint": "molded.py"
+        },
+        {
+            "identifier": "soj",
+            "scopes": ["footprint_wizard"],
+            "name": "IPC-7351 SOJ",
+            "description": "J-leads on two sides",
+            "entrypoint": "soj.py"
+        },
+        {
+            "identifier": "plcc",
+            "scopes": ["footprint_wizard"],
+            "name": "IPC-7351 PLCC",
+            "description": "J-leads on four sides, pin 1 in the middle of the top row",
+            "entrypoint": "plcc.py"
+        },
+        {
+            "identifier": "tab",
+            "scopes": ["footprint_wizard"],
+            "name": "IPC-7351 SOT-223 / SOT-89 / DPAK",
+            "description": "Leads on one side and a wide tab on the other",
+            "entrypoint": "tab.py"
+        },
+        {
+            "identifier": "bga",
+            "scopes": ["footprint_wizard"],
+            "name": "IPC-7351 BGA",
+            "description": "Ball grids, with or without empty positions",
+            "entrypoint": "bga.py"
         }
     ]
 }

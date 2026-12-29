@@ -80,6 +80,24 @@ def test_drawing_shows_every_letter_and_picks_its_field(app, family):
         app.pick(key)
 
 
+def test_recommended_pads_for_tab_and_bga(app):
+    app.load("bga")
+    app.use_maker.set(True)
+    app.switch_pads()
+    assert app.maker["width"].get() == "0.4" and app.maker_entries["length"].instate(["disabled"])
+    app.maker["width"].set("0.45")
+    app.refresh()
+    assert app.footprint.pads[0].w == 0.45
+    app.load("tab")
+    calculated = [p.box for p in app.footprint.pads]
+    app.use_maker.set(True)
+    app.switch_pads()
+    assert app.footprint.pattern.maker and [p.box for p in app.footprint.pads] == calculated
+    app.maker["tab_width"].set("6")
+    app.refresh()
+    assert app.footprint.pattern.tab.X == 6
+
+
 @pytest.mark.parametrize("family", ["qfn", "soic", "qfp"])
 def test_with_and_without_tab(app, family):
     app.load(family)
