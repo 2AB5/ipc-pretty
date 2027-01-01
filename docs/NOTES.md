@@ -35,7 +35,9 @@
   thickness, body slope and colours are not in the form, so they are typical values too.
 - The footprint points to its model by the full path, so moving the folder breaks the link. When the library is
   in the folder of a KiCad project, the path starts at the project instead and can move with it.
-- The KiCad 11 wizard does not make 3D models.
+- The KiCad 11 wizard puts the STEP model inside the footprint file, so there is no separate file to lose. It is
+  stored uncompressed before Python 3.14, so a footprint with many leads can reach 700 kB. Turn off **3D model** to
+  leave it out.
 - M and L footprints get `_M` or `_L` on the name.
 
 ## Density levels

@@ -43,6 +43,7 @@ Dimensions are min:max in mm. `python -m ipc_pretty --help` lists the packages, 
 
 Unzip `ipc-pretty-kicad11.zip` into `Documents\KiCad\11.0\plugins`, turn on the KiCad API in Preferences > Plugins and restart.
 The packages are then under File > Create Footprint in the Footprint Editor.
+The 3D model is stored inside the footprint.
 Tested on 11.0.0-rc1 on Linux only.
 
 ## Accuracy

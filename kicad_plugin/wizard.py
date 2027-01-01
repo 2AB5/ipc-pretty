@@ -9,6 +9,7 @@ without a download, and it allows dropdown lists.
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import sys
 import uuid
@@ -17,18 +18,25 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 # Installed, ipc_pretty sits next to this file; in the repository it is one level up.
 sys.path.insert(0, str(HERE if (HERE / "ipc_pretty").is_dir() else HERE.parent))
-from ipc_pretty.forms import FAMILIES, build  # noqa: E402
+from ipc_pretty import step  # noqa: E402
+from ipc_pretty.forms import FAMILIES, build, param  # noqa: E402
 
 NM = 1_000_000
 TYPE_URL = "type.googleapis.com/kiapi.board.types."
+MODEL = param("BOOL", "model", "3D model", "3DMODEL", True,
+              "Keeps a simple STEP model inside the footprint. Type the height for an exact one")
 
 
 def nm(mm: float) -> int:
     return round(mm * NM)
 
 
+def parameters(family: str) -> list[dict]:
+    return [*FAMILIES[family][1], MODEL]
+
+
 def wizard_info(family: str, identifier: str) -> dict:
-    title, params = FAMILIES[family]
+    title, params = FAMILIES[family][0], parameters(family)
     out = []
     for p in params:
         value = {"value": p["default"], "default": p["default"],
@@ -48,7 +56,7 @@ def wizard_info(family: str, identifier: str) -> dict:
 def read_values(family: str, text: str | None) -> dict:
     """Parameter values by key. Protobuf JSON leaves out zero, false and empty values, so a
     parameter that is listed without a value has that value, and only a missing one has the default."""
-    params = {p["key"]: p for p in FAMILIES[family][1]}
+    params = {p["key"]: p for p in parameters(family)}
     values = {key: nm(p["default"]) if p["kind"] == "DISTANCE" else p["default"] for key, p in params.items()}
     for item in json.loads(text or "{}").get("parameters", []):
         p = params.get(item.get("identifier"))
@@ -114,22 +122,53 @@ def text_message(t) -> dict:
         "size": xy(t.size, t.size), "strokeWidth": {"valueNm": nm(t.thickness)}}}}
 
 
-def footprint_message(fp) -> dict:
+def zstd_frame(data: bytes) -> bytes:
+    """KiCad wants embedded files in zstd format. Python has that from 3.14; before, store them uncompressed."""
+    try:
+        from compression import zstd
+        return zstd.compress(data)
+    except ImportError:
+        pass
+    out = b"\x28\xb5\x2f\xfd\xa0" + len(data).to_bytes(4, "little")  # magic number, one segment, 4-byte size
+    block = 1 << 17
+    for start in range(0, len(data) or 1, block):
+        part = data[start:start + block]
+        out += (len(part) << 3 | (start + block >= len(data))).to_bytes(3, "little") + part
+    return out
+
+
+def add_model(message: dict, fp) -> None:
+    """Embed the 3D model, so that it stays with the footprint wherever KiCad saves it."""
+    name, axes = f"{fp.name}.step", ("xNm", "yNm", "zNm")  # also for the scale, which has no unit
+    data = base64.b64encode(zstd_frame(step.dumps(fp.name, fp.solids()).encode("ascii")))
+    # KiCad keeps the data as base64 text, and protobuf JSON encodes that once more.
+    message["embeddedFiles"] = {"files": [{"name": name, "type": "EFT_MODEL",
+                                           "data": base64.b64encode(data).decode("ascii")}]}
+    message["definition"]["items"].append({
+        "@type": TYPE_URL + "Footprint3DModel", "filename": f"kicad-embed://{name}", "scale": dict.fromkeys(axes, 1.0),
+        "rotation": dict.fromkeys(axes, 0.0), "offset": dict.fromkeys(axes, 0.0), "visible": True, "opacity": 1.0})
+
+
+def footprint_message(fp, model: bool = False) -> dict:
     reference, value, inner = fp.texts()
     notes = "".join(f" Note: {w}." for w in fp.warnings)  # the wizard window has no place for warnings
     items = [*map(graphic_message, fp.graphics), *map(pad_message, fp.pads),
              {"@type": TYPE_URL + "BoardText", **text_message(inner)}]
     attributes = {"description": fp.description + ("." + notes if notes else ""), "keywords": fp.tags,
                   "mountingStyle": "FMS_SMD"}
-    return {"@type": TYPE_URL + "FootprintInstance", "id": kiid(), "layer": "BL_F_Cu", "attributes": attributes,
-            "definition": {"id": {"entryName": fp.name}, "attributes": attributes, "items": items},
-            "referenceField": {"name": "Reference", "visible": True, "text": text_message(reference)},
-            "valueField": {"name": "Value", "visible": True, "text": text_message(value)}}
+    out = {"@type": TYPE_URL + "FootprintInstance", "id": kiid(), "layer": "BL_F_Cu", "attributes": attributes,
+           "definition": {"id": {"entryName": fp.name}, "attributes": attributes, "items": items},
+           "referenceField": {"name": "Reference", "visible": True, "text": text_message(reference)},
+           "valueField": {"name": "Value", "visible": True, "text": text_message(value)}}
+    if model:
+        add_model(out, fp)
+    return out
 
 
 def generate(family: str, text: str | None) -> dict:
     try:
-        return {"status": "WGS_OK", "content": footprint_message(build(family, read_values(family, text)))}
+        values = read_values(family, text)
+        return {"status": "WGS_OK", "content": footprint_message(build(family, values), values["model"])}
     except ValueError as e:
         return {"status": "WGS_ERROR", "errorMessage": str(e)[:1].upper() + str(e)[1:]}
 

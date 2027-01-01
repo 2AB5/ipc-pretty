@@ -1,5 +1,5 @@
 """The KiCad 11 wizard, run the way KiCad runs it."""
-import json, subprocess, sys, zipfile
+import base64, json, subprocess, sys, zipfile
 from pathlib import Path
 
 import pytest
@@ -21,7 +21,7 @@ def run(folder, family, *args):
 def generate(family, **changes):
     """Values as KiCad sends them: zero, false and empty ones are left out."""
     sent = []
-    for p in wizard.FAMILIES[family][1]:
+    for p in wizard.parameters(family):
         default = wizard.nm(p["default"]) if p["kind"] == "DISTANCE" else p["default"]
         value = changes.get(p["key"], default)
         sent.append({"identifier": p["key"], p["slot"]: {"value": value} if value else {}})
@@ -82,3 +82,39 @@ def test_thermal_vias():
 def test_bad_input_is_explained(family, changes, message):
     answer = generate(family, **changes)
     assert answer["status"] == "WGS_ERROR" and message in answer["errorMessage"]
+
+
+def unpack(frame):
+    try:
+        from compression import zstd
+        return zstd.decompress(frame)
+    except ImportError:
+        assert frame[:5] == bytes.fromhex("28b52ffda0")
+    out, at, last = b"", 9, 0
+    while not last:
+        head = int.from_bytes(frame[at:at + 3], "little")
+        last, size = head & 1, head >> 3
+        assert head >> 1 & 3 == 0 and size <= 1 << 17
+        out, at = out + frame[at + 3:at + 3 + size], at + 3 + size
+    assert at == len(frame) and len(out) == int.from_bytes(frame[5:9], "little")
+    return out
+
+
+@pytest.mark.parametrize("size", [0, 1, 131071, 131072, 131073, 300000])
+def test_zstd_frame(size):
+    data = bytes(range(251)) * (size // 251 + 1)
+    assert unpack(wizard.zstd_frame(data[:size])) == data[:size]
+
+
+@pytest.mark.parametrize("family", FAMILIES)
+def test_3d_model_is_inside_the_footprint(family):
+    content = generate(family)["content"]
+    fp = wizard.build(family, wizard.read_values(family, None))
+    [file], [model] = content["embeddedFiles"]["files"], content["definition"]["items"][-1:]
+    assert model["@type"].endswith(".Footprint3DModel") and model["filename"] == f"kicad-embed://{file['name']}"
+    assert unpack(base64.b64decode(base64.b64decode(file["data"]))).decode() == wizard.step.dumps(fp.name, fp.solids())
+
+
+def test_3d_model_can_be_left_out():
+    content = generate("soic", model=False)["content"]
+    assert "embeddedFiles" not in content and "3DModel" not in json.dumps(content)
