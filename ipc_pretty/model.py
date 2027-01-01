@@ -113,7 +113,7 @@ def folded_path(edge, out, foot, mid, thick) -> list:
 
 
 def leaded(kind, spots, body, reach, foot, width, height, ep=None) -> list:
-    """Rows of leads: `kind` is nolead, gullwing, jlead or molded.
+    """Rows of leads: `kind` is nolead, gullwing, flat, jlead or molded.
 
     spots   (side, position along that side) of every lead, pin 1 first
     reach   centre to the outside of the leads, for x and for y
@@ -121,7 +121,7 @@ def leaded(kind, spots, body, reach, foot, width, height, ep=None) -> list:
     """
     w, h = body
     thick = min(0.15 if width < 0.3 else 0.2, height / 5)
-    base = {"nolead": min(0.02, height / 10), "gullwing": min(0.1, height / 10),
+    base = {"nolead": min(0.02, height / 10), "gullwing": min(0.1, height / 10), "flat": min(0.02, height / 10),
             "jlead": max(0.18 * height, 1.5 * thick), "molded": 1.2 * thick}[kind]
     top = height - MARK
     mid = (base + top) / 2
@@ -134,6 +134,9 @@ def leaded(kind, spots, body, reach, foot, width, height, ep=None) -> list:
         if flat:
             end += 0.01 if end > edge - 1e-6 else 0
             lead = box("metal", end - length / 2, turn, length, width, 0, thick)
+        elif kind == "flat":
+            start = min(end - length, edge - thick)
+            lead = box("metal", (start + end) / 2, turn, end - start, width, 0, thick)
         else:
             path = gullwing_path if kind == "gullwing" else folded_path
             lead = bent(path(edge, end, length, mid, thick), thick, width, turn)
@@ -179,12 +182,60 @@ def chip(prefix, length, width, terminal, height) -> list:
     return out
 
 
-def tab(leads, joined, span, body, foot, width, tab_len, tab_width, tab_out, height) -> list:
+def melf(prefix, length, diameter, terminal) -> list:
+    """Lies on the board, so the cylinders are drawn with flat sides."""
+    sides, terminal = 24, min(terminal, 0.45 * length)
+
+    def bar(colour, x0, x1, r):
+        points = [(x, r * math.cos(a), diameter / 2 + r * math.sin(a)) for x in (x0, x1)
+                  for a in (2 * math.pi * i / sides for i in range(sides))]
+        faces = [tuple(range(sides - 1, -1, -1)), tuple(range(sides, 2 * sides))]
+        faces += [(i, (i + 1) % sides, (i + 1) % sides + sides, i + sides) for i in range(sides)]
+        return Solid(colour, tuple(points), tuple(faces))
+
+    half, r = length / 2, diameter / 2
+    free = length - 2 * terminal
+    out = [bar("body" if prefix == "D" else "ceramic", 0.05 * terminal - half, half - 0.05 * terminal, 0.93 * r)]
+    out += [bar("metal", -half, terminal - half, r), bar("metal", half - terminal, half, r)]
+    if prefix == "D":
+        out.append(bar("mark", -0.35 * free, -0.15 * free, 0.95 * r))
+    return out
+
+
+def can(prefix, span, body, foot, width, diameter, height) -> list:
+    """Electrolytic capacitor with the minus side marked, or a crystal in an oval can drawn as a box."""
+    w, h = body
+    thick, base, top = min(0.2, height / 10), min(0.05, height / 20), height - MARK
+    step = base + 0.2 * (top - base)
+    out = [box("body", 0, 0, w, h, base, step)]
+    for s in (-1, 1):
+        start = min(span / 2 - foot, w / 2 - thick)
+        out.append(box("metal", s * (start + span / 2) / 2, 0, span / 2 - start, width, 0, thick))
+    if prefix == "Y":
+        return out + [box("metal", 0, 0, 0.95 * w, 0.9 * h, step, height)]
+    return out + [Round("metal", 0, 0, step, top, diameter / 2, diameter / 2),
+                  box("body", 0.36 * diameter, 0, 0.1 * diameter, 0.5 * diameter, top - MARK, height)]
+
+
+def crystal(spots, body, terminal, inset, height) -> list:
+    """Ceramic base with a metal lid; `spots` are the pads, which give the corner of each terminal."""
+    w, h = body
+    thick = min(0.1, height / 5)
+    base, step = min(0.02, height / 10), 0.7 * height
+    out = [box("ceramic", 0, 0, w, h, base, step), box("metal", 0, 0, 0.86 * w, 0.84 * h, step, height)]
+    for x, y in spots:
+        x = math.copysign((w - terminal[0]) / 2 - inset, x)
+        y = math.copysign((h - terminal[1]) / 2 - inset, y) if y else 0
+        out.append(box("metal", x, y, *terminal, 0, thick))
+    return out
+
+
+def tab(leads, joined, span, body, foot, width, tab_len, tab_width, tab_out, height, nolead=False) -> list:
     """Leads at the left, given by their y positions; a joined lead means that all lie flat, as on SOT-89."""
     w, h = body
     right = span / 2 - tab_out
     middle, edge = right - w / 2, w / 2 - right
-    gull = joined is None
+    gull = joined is None and not nolead
     under = tab_len > tab_out + 1e-6
     base = min(0.1 if gull else 0.02, height / 10)
     top = height - MARK
@@ -196,8 +247,9 @@ def tab(leads, joined, span, body, foot, width, tab_len, tab_width, tab_out, hei
             lead = turned(bent(gullwing_path(edge, span / 2, foot, mid, thick), thick, width, y), "left")
         else:
             end = max(-span / 2 + foot, middle - w / 2 + 0.1)
+            tip = -span / 2 - (0.01 if nolead else 0)
             end = span / 2 - tab_len + 0.05 if y == joined else end
-            lead = box("metal", (end - span / 2) / 2, -y, end + span / 2, width, 0, thick)
+            lead = box("metal", (end + tip) / 2, -y, end - tip, width, 0, thick)
         out.append(lead)
     if under:
         out.append(box("metal", (span - tab_len) / 2, 0, tab_len, tab_width, 0, thick))

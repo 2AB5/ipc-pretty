@@ -59,6 +59,7 @@ class Pattern:
     maker: bool = False
     tab: Land | None = None
     ball: float | None = None
+    corners: bool = False  # every pad lies in both a row of `x` and a row of `y`
 
 
 def chip(length: Dim, width: Dim, *, terminal: Dim | None = None, gap: Dim | None = None,
@@ -81,8 +82,9 @@ def chip(length: Dim, width: Dim, *, terminal: Dim | None = None, gap: Dim | Non
 def two_lead(span: Dim, body_x: Dim, body_y: Dim, lead_len: Dim, lead_width: Dim, *, leads: str = "molded",
              density: Density = Density.NOMINAL, process: Process = Process(), goals: Goals | None = None,
              rules: Rules = Rules(), maker: MakerPads | None = None) -> Pattern:
-    """Molded part with one lead at each end. `leads` is "molded" when they bend in under the body,
-    as on SMA diodes, or "gullwing" when they reach outward, as on SOD-123."""
+    """Part with one lead at each end. `leads` is "molded" when they bend in under the body, as on SMA
+    diodes, "gullwing" when they reach outward, as on SOD-123, "flat" for SOD-123F, and "can" or "can_tall"
+    for electrolytic capacitors."""
     goals = goals or goals_for(leads, density)
     exact = solve(span, gap_from_lead_length(span, lead_len), lead_width, goals, process)
     p = Pattern(goals, x=maker.land("x") if maker else exact.rounded(goals.grid), exact_x=exact,
@@ -147,6 +149,43 @@ def tabbed(span: Dim, body_y: Dim, lead_len: Dim, lead_width: Dim, tab_len: Dim,
     excess = goals.courtyard if rules.courtyard is None else rules.courtyard
     height = max(body_y.max, p.tab.X, (pins - 1) * pitch + p.x.X)
     p.courtyard = (snap(p.x.Z + 2 * excess, 0.02), snap(height + 2 * excess, 0.02))
+    return p
+
+
+def corner_pads(body_x: Dim, body_y: Dim, term_x: Dim, term_y: Dim, *, pins: int = 4, setback: Dim | None = None,
+                density: Density = Density.NOMINAL, process: Process = Process(), goals: Goals | None = None,
+                rules: Rules = Rules(), maker: MakerPads | None = None) -> Pattern:
+    """Crystal or oscillator with terminals under its four corners, or under its two ends."""
+    if setback is not None and setback.min < 0:
+        raise ValueError("the set-back cannot be negative")
+    goals = goals or goals_for("corner", density)
+    exact = []
+    for body, term in ((body_x, term_x), (body_y, term_y))[:pins // 2]:
+        span = gap_from_lead_length(body, setback) if setback and setback.max else body
+        if 2 * term.max >= span.max:
+            raise ValueError("the terminals are too large for this body")
+        exact.append(solve(span, gap_from_lead_length(span, term), term, goals, process))
+    p = Pattern(goals, maker=bool(maker), corners=pins == 4)
+    if pins == 2:
+        width = solve(term_y, Dim.exact(0), term_y, goals, process).Z
+        p.exact_x = Land(exact[0].Z, exact[0].G, width)
+        p.x = p.exact_x.rounded(goals.grid)
+    else:
+        p.exact_x, p.exact_y = (Land(a.Z, a.G, b.length) for a, b in (exact, exact[::-1]))
+        x, y = (e.rounded(goals.grid) for e in exact)
+        p.x, p.y = Land(x.Z, x.G, y.length), Land(y.Z, y.G, x.length)
+    if maker:
+        p.x = maker.land("x")
+        gap = maker.gap if maker.gap_y is None else maker.gap_y
+        p.y = p.y and Land(round(gap + 2 * maker.width, 6), gap, maker.length)
+    for land, label in ((p.x, "left and right"), (p.y, "top and bottom")):
+        if land and land.G <= 0:
+            raise ValueError("the pads would overlap; check the terminal size")
+        if land and land.G < rules.pad_gap - 1e-9:
+            p.warnings.append(f"only {land.G:.3f} mm between the {label} pads")
+    excess = goals.courtyard if rules.courtyard is None else rules.courtyard
+    size = p.x.Z, p.y.Z if p.y else p.x.X
+    p.courtyard = tuple(snap(max(b.max, v) + 2 * excess, 0.02) for b, v in zip((body_x, body_y), size))
     return p
 
 

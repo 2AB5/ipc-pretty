@@ -7,7 +7,8 @@ from pathlib import Path
 
 from .check import compare
 from .dims import Dim
-from .footprint import (CHIP_KINDS, MOLDED_KINDS, PASTE_COVERAGE, VIA_DRILL, Vias, bga, chip_part, molded_part, qfn, qfp,
+from .footprint import (CHIP_KINDS, MOLDED_KINDS, PASTE_COVERAGE, VIA_DRILL, Vias, bga, can_part, chip_part, crystal,
+                        melf_part, molded_part, qfn, qfp,
                         plcc, soic, soj, tab_part)
 from .goals import Density
 from .kicad_mod import save
@@ -92,6 +93,7 @@ def _parser() -> argparse.ArgumentParser:
     q = sub.add_parser("soic", parents=[leads, common], description=DIMS, help="SOIC, SSOP, TSSOP, MSOP")
     q.add_argument("--total-pins", type=int, required=True, help="all positions, including any in --omit")
     q.add_argument("--span", type=dim, required=True, help="lead tip to lead tip")
+    q.add_argument("--flat-leads", action="store_true", help="for SOT-563, SOT-23F and similar parts")
     q.add_argument("--style", default="SOIC", help="name prefix, such as TSSOP (default: %(default)s)")
     q = sub.add_parser("qfp", parents=[leads, common], description=DIMS, help="QFP, LQFP, TQFP")
     q.add_argument("--pins", type=pair(int), required=True, metavar="XxY", help=PER_SIDE)
@@ -120,10 +122,11 @@ def _parser() -> argparse.ArgumentParser:
     q.add_argument("--body-y", type=dim, required=True, help="body width")
     q.add_argument("--lead-len", type=dim, required=True)
     q.add_argument("--lead-width", type=dim, required=True)
-    q.add_argument("--leads", choices=("molded", "gullwing"), default="molded",
-                   help="bent in under the body, or outward as on SOD-123 (default: %(default)s)")
+    q.add_argument("--leads", choices=("molded", "gullwing", "flat"), default="molded",
+                   help="bent in under the body, outward as on SOD-123, or flat as on SOD-123F (default: %(default)s)")
     q.add_argument("--style", default="", help="package for the name, such as SMA")
-    q = sub.add_parser("tab", parents=[common], description=DIMS, help="SOT-223, SOT-89, DPAK, D2PAK")
+    q = sub.add_parser("tab", parents=[common], description=DIMS, help="SOT-223, SOT-89, DPAK, D2PAK, PowerPAK")
+    q.add_argument("--no-lead", action="store_true", help="flat terminals under the body, as on PowerPAK and TOLL")
     q.add_argument("--span", type=dim, required=True, help="lead tips to the end of the tab")
     q.add_argument("--body", type=dim, required=True, help="body size along the leads, without the tab")
     q.add_argument("--body-y", type=dim, required=True, help="body size across the leads")
@@ -152,6 +155,28 @@ def _parser() -> argparse.ArgumentParser:
     q.add_argument("--stagger", choices=("A1", "A2"), default="",
                    help="only every second position has a ball, starting with this one")
     q.add_argument("--omit", default="", metavar="A1,D4-G7", help="balls, or blocks of balls, that are not there")
+    q = sub.add_parser("melf", parents=[common], description=DIMS, help="MELF, MiniMELF or MicroMELF diode or resistor")
+    q.add_argument("--prefix", choices=("D", "R"), default="D", help="default: %(default)s")
+    q.add_argument("--length", type=dim, required=True)
+    q.add_argument("--diameter", type=dim, required=True)
+    q.add_argument("--terminal", type=dim, required=True, help="length of a metal cap")
+    q.add_argument("--style", default="", help="package for the name, such as MiniMELF")
+    q = sub.add_parser("can", parents=[common], description=DIMS, help="aluminum electrolytic capacitor, HC-49 crystal")
+    q.add_argument("--prefix", choices=("CP", "Y"), default="CP", help="CP capacitor, Y crystal (default: %(default)s)")
+    q.add_argument("--span", type=dim, required=True, help="over the ends of both leads")
+    q.add_argument("--body", type=dim, required=True, help="plastic base, along the leads")
+    q.add_argument("--body-y", type=dim, help="plastic base across the leads when it differs")
+    q.add_argument("--lead-len", type=dim, required=True)
+    q.add_argument("--lead-width", type=dim, required=True)
+    q.add_argument("--can", type=float, default=0, help="diameter, for the name and the 3D model")
+    q = sub.add_parser("crystal", parents=[common], description=DIMS, help="ceramic crystal or oscillator, 4 or 2 pads")
+    q.add_argument("--prefix", choices=("Y", "X"), default="Y", help="Y crystal, X oscillator (default: %(default)s)")
+    q.add_argument("--body", type=dim, required=True, help="body size, left to right")
+    q.add_argument("--body-y", type=dim, required=True, help="body size, top to bottom")
+    q.add_argument("--terminal", type=dim, required=True, help="terminal size, left to right")
+    q.add_argument("--terminal-y", type=dim, required=True, help="terminal size, top to bottom")
+    q.add_argument("--setback", type=dim, help="body edges to the terminals")
+    q.add_argument("--total-pins", type=int, choices=(2, 4), default=4, help="default: %(default)s")
     return parser
 
 
@@ -162,6 +187,14 @@ def _make(a):
     if a.family == "molded":
         return molded_part(a.span, a.body, a.body_y, a.lead_len, a.lead_width, prefix=a.prefix, leads=a.leads,
                            style=a.style, **out)
+    if a.family == "melf":
+        del out["height"]
+        return melf_part(a.length, a.diameter, a.terminal, prefix=a.prefix, style=a.style, **out)
+    if a.family == "can":
+        return can_part(a.span, a.body, a.body_y or a.body, a.lead_len, a.lead_width, prefix=a.prefix, can=a.can, **out)
+    if a.family == "crystal":
+        return crystal(a.body, a.body_y, a.terminal, a.terminal_y, pins=a.total_pins, setback=a.setback,
+                       prefix=a.prefix, **out)
     if a.family == "bga":
         return bga(a.body, a.body_y or a.body, a.ball, a.pitch, *a.grid, pitch_y=a.pitch_y,
                    stagger=a.stagger, omit=tuple(a.omit.replace(",", " ").split()),
@@ -169,6 +202,7 @@ def _make(a):
     if a.family == "tab":
         return tab_part(a.span, a.body, a.body_y, a.lead_len, a.lead_width, a.tab_len, a.tab_width, a.tab_out, a.pitch,
                         a.leads, omit=a.omit, tab_number=a.tab_number, joined=a.joined, style=a.style,
+                        leads="nolead" if a.no_lead else "gullwing",
                         paste_coverage=a.paste_coverage, vias=a.vias and Vias(*a.vias, a.via_drill, a.via_pitch), **out)
     out.update(ep=a.ep, ep_mask=a.ep_mask, vias=a.vias and Vias(*a.vias, a.via_drill, a.via_pitch),
                omit=a.omit, keep_numbers=a.keep_numbers, paste_windows=a.paste_windows,
@@ -182,7 +216,8 @@ def _make(a):
     if a.family == "plcc":
         return plcc(*body, a.span, a.span_y or a.span, *lead, *a.pins, **out)
     if a.family == "soic":
-        return soic(*body, a.span, *lead, a.total_pins, style=a.style, **out)
+        return soic(*body, a.span, *lead, a.total_pins, style=a.style,
+                    leads="flat" if a.flat_leads else "gullwing", **out)
     return qfp(*body, a.span, a.span_y or a.span, *lead, *a.pins, style=a.style, **out)
 
 

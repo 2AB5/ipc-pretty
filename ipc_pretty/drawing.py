@@ -39,7 +39,7 @@ class PackageView(tk.Canvas):
         w, h, v = self.winfo_width(), self.winfo_height(), self.sizes
         if not self.family or w < 150 or h < 150:
             return
-        body_x, body_y = (v["length"], v["width"]) if self.family == "chip" else (v["body_x"], v["body_y"])
+        body_x, body_y = (v["length"], v["width"]) if self.family in ("chip", "melf") else (v["body_x"], v["body_y"])
         span_x, span_y = max(v.get("span_x", 0), body_x), max(v.get("span_y", 0), body_y)
         if min(body_x, body_y) <= 0:
             return
@@ -54,7 +54,7 @@ class PackageView(tk.Canvas):
         near_x, near_y = cy + span_y / 2 * k + 24, cx + span_x / 2 * k + 24
         X, Y = lambda x: cx + x * k, lambda y: cy + y * k
 
-        if self.family == "chip":
+        if self.family in ("chip", "melf"):
             t = v["terminal"]
             self._band(X(-bx + t), Y(-by), Y(by), k * body_x)
             for x0 in (-bx, bx - t):
@@ -95,11 +95,31 @@ class PackageView(tk.Canvas):
                 self.create_text(8, h - 6, anchor="sw", text="Fewer leads drawn", fill="#777777")
             return
 
-        if self.family == "molded":
+        if self.family == "crystal":
+            a, b, s = v["lead_len"], v["lead_width"], v["setback"]
+            four = v["pins"] != 2
+            for x in (s - bx, bx - s - a):
+                for y in (s - by, by - s - b) if four else (-b / 2,):
+                    box(x, y, x + a, y + b, fill=LEAD, outline=INK)
+            low = by - s if four else b / 2
+            self.create_text(X(s - bx + a / 2), Y(low - b / 2), text="1", fill=INK, font=("TkDefaultFont", 11, "bold"))
+            self.across("body_x", X(-bx), X(bx), near_x, Y(by))
+            self.down("body_y", Y(-by), Y(by), near_y, X(bx))
+            self.across("lead_len", X(s - bx), X(s - bx + a), Y(-by) - 18, Y(low - b if not four else s - by))
+            self.down("lead_width", Y(low - b), Y(low), X(-bx) - 20, X(s - bx))
+            if s > 0:
+                self.across("setback", X(bx - s), X(bx), Y(-by) - 18, Y(-by))
+            return
+
+        if self.family in ("molded", "can"):
             b, tip = v["lead_width"] / 2, span_x / 2
             for s in (-1, 1):
                 box(s * bx, -b, s * tip, b, fill=LEAD, outline=INK)
                 box(s * (tip - v["lead_len"]), -b, s * tip, b, outline=INK, dash=(4, 3))
+            if self.family == "can" and v["can"] > 0:
+                r = v["can"] / 2
+                self.create_oval(X(-r), Y(-r), X(r), Y(r), outline=INK)
+                self.across("can", X(-r), X(r), Y(0))
             self._band(X(-bx), Y(-by), Y(by), k * body_x)
             self.across("body_x", X(-bx), X(bx), near_x, Y(by))
             self.across("span_x", X(-tip), X(tip), near_x + 24, Y(b))

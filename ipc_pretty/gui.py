@@ -42,9 +42,15 @@ TABLE = {
             ("A", "Height", "height")],
     "bga": [("D", "Body X", "body_x"), ("E", "Body Y", "body_y"), ("b", "Ball diameter", "ball"),
             ("e", "Pitch", "pitch"), ("A", "Height", "height")],
+    "melf": [("L", "Length", "length"), ("D", "Diameter", "width"), ("T", "Cap length", "terminal")],
+    "can": [("H", "Overall length", "span_x"), ("B", "Base X", "body_x"), ("C", "Base Y", "body_y"),
+            ("L", "Lead length", "lead_len"), ("W", "Lead width", "lead_width"), ("D", "Can diameter", "can"),
+            ("A", "Height", "height")],
+    "crystal": [("L", "Body X", "body_x"), ("W", "Body Y", "body_y"), ("a", "Terminal X", "lead_len"),
+                ("b", "Terminal Y", "lead_width"), ("S", "Terminal inset", "setback"), ("A", "Height", "height")],
 }
 TAB_FIELDS = ("ep_w", "ep_h", "mask_w", "mask_h", "paste", "vias_x", "vias_y", "via_drill", "via_pitch")
-OPTIONAL = {"setback", "ep_w", "ep_h", "height"}
+OPTIONAL = {"can", "setback", "ep_w", "ep_h", "height"}
 ROWS = {
     "pins_x": ("Pins: top row, side", "pins_x", "pins_y"), "pins": ("Pins, total", "pins"),
     "prefix": ("Part type", "prefix"), "leads": ("Leads", "leads"), "style": ("Package name", "style"),
@@ -57,7 +63,7 @@ ROWS = {
     "stagger": ("Balls", "stagger"),
 }
 OWN_ROWS = {("tab", "pins"): ("Lead positions", "pins"), ("tab", "paste"): ("Tab paste, %", "paste"),
-            ("bga", "pins_x"): ("Columns, rows", "pins_x", "pins_y")}
+            ("crystal", "pins"): ("Pads", "pins"), ("bga", "pins_x"): ("Columns, rows", "pins_x", "pins_y")}
 WITH_TABLE = ("pins_x", "joined", "stagger", "pins", "prefix", "leads", "style", "density")
 RULES = (("pad_gap", "Pad to pad", "Closer pads give a warning"),
          ("ep_gap", "Pad to exposed pad", "Calculated pads are shortened to keep this gap"),
@@ -361,7 +367,7 @@ class App(ttk.Frame):
         rows = {"length", "width", "gap"}
         if self.family == "tab":
             return rows | {"tab_length", "tab_width"}
-        if self.family in ("qfn", "qfp", "plcc"):
+        if self.family in ("qfn", "qfp", "plcc") or (self.footprint and self.footprint.pattern.corners):
             rows.add("gap_y")
         return rows | {"ep_w", "ep_h"} if "ep_w" in self.kinds and self.has_tab.get() else rows
 
@@ -666,7 +672,8 @@ class App(ttk.Frame):
             sizes["stagger"] = next(i for i, label in self.kinds["stagger"]["limits"]["choices"]
                                     if label == self.vars["stagger"].get())
         kind = self.vars["prefix"].get() if "prefix" in self.vars else ""
-        self.drawing.show(self.family, sizes, {"Diode": "K", "LED": "K", "Tantalum capacitor": "+"}.get(kind, ""))
+        self.drawing.show(self.family, sizes, {"Diode": "K", "LED": "K", "Tantalum capacitor": "+",
+                                              "Electrolytic capacitor": "+"}.get(kind, ""))
 
     def browse(self):
         folder = filedialog.askdirectory(title="Choose a KiCad library folder (.pretty)")
@@ -695,8 +702,8 @@ class App(ttk.Frame):
             return
         what = paths[0] if len(paths) == 1 else f"{len(paths)} footprints in {folder}"
         self.hint.configure(text=f"Saved {what}" + (
-            ". Type the height (A) for an exact 3D model; this one has a typical height"
-            if model and not self.values()["height"] else ""))
+            ". Type the height for an exact 3D model; this one has a typical height"
+            if model and not self.values().get("height", 1) else ""))
 
 
 def main() -> int:

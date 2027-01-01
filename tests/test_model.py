@@ -30,6 +30,8 @@ def corners(solids):
 @pytest.mark.parametrize("height", [0, 0.4, 3])
 @pytest.mark.parametrize("family", FAMILIES)
 def test_solids_are_closed_and_stand_on_the_board(family, height):
+    if family == "melf" and height:
+        pytest.skip("the diameter is the height")
     fp = build(family, {**defaults(family), "height": height})
     solids = fp.solids()
     for s in solids:
@@ -46,14 +48,15 @@ def test_solids_are_closed_and_stand_on_the_board(family, height):
 
 @pytest.mark.parametrize("family, size", [("soic", (6, 4.9)), ("qfp", (9, 9)), ("soj", (8.51, 18.415)),
                                           ("plcc", (17.525, 17.525)), ("molded", (5.105, 2.665)),
-                                          ("chip", (1.6, 0.8)), ("tab", (9.905, 6.54)), ("bga", (10, 10))])
+                                          ("chip", (1.6, 0.8)), ("tab", (9.905, 6.54)), ("bga", (10, 10)),
+                                          ("melf", (3.5, 1.475)), ("can", (7.4, 6.6)), ("crystal", (3.2, 2.5))])
 def test_model_has_the_datasheet_size(family, size):
     x0, y0, _, x1, y1, _ = corners(build(family, defaults(family)).solids())
     assert (x1 - x0, y1 - y0) == pytest.approx(size, abs=1e-6)
     assert x0 + x1 == pytest.approx(0, abs=1e-6)
 
 
-@pytest.mark.parametrize("family", ["qfn", "soic", "qfp", "soj", "plcc", "tab", "bga"])
+@pytest.mark.parametrize("family", ["qfn", "soic", "qfp", "soj", "plcc", "tab", "bga", "melf"])
 def test_every_lead_stands_on_its_pad(family):
     fp = build(family, {**defaults(family), **({"omit": "5"} if family == "soic" else {})})
     metal = [s for s in fp.solids() if s.colour == "metal"]

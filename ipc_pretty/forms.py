@@ -6,7 +6,8 @@ from __future__ import annotations
 
 from .dims import Dim
 from .families import MakerPads, Rules
-from .footprint import Vias, bga, chip_part, molded_part, plcc, qfn, qfp, soic, soj, tab_part
+from .footprint import (Vias, bga, can_part, chip_part, crystal, melf_part, molded_part, plcc, qfn, qfp, soic, soj,
+                        tab_part)
 from .goals import Density
 
 DENSITIES = [("N", "N: nominal"), ("M", "M: most, largest pads"), ("L", "L: least, smallest pads")]
@@ -71,6 +72,8 @@ FAMILIES = {
         *exposed_pad(1.7, 1.7), *OMIT, *COMMON]),
     "soic": ("IPC-7351 SOIC / SSOP / TSSOP", [
         param("STRING", "style", "Package", "METADATA", "SOIC", "Start of the footprint name, such as TSSOP"),
+        param("ENUM", "leads", "Leads", "PACKAGE", 0, "Flat on SOT-563, SOT-23F and similar parts",
+              choices=[("gullwing", "Gullwing"), ("flat", "Flat")]),
         *span("body_x", "body X", "Body size, left to right", 3.8, 4.0),
         *span("body_y", "body Y", "Body size, top to bottom", 4.8, 5.0),
         *span("span_x", "span X", "Lead tip to lead tip", 5.8, 6.2),
@@ -101,8 +104,8 @@ FAMILIES = {
         param("ENUM", "prefix", "Part type", "PACKAGE", 0, "Pad 1 is a diode's cathode or a capacitor's plus",
               choices=[("D", "Diode"), ("CP", "Tantalum capacitor")]),
         param("ENUM", "leads", "Leads", "PACKAGE", 0,
-              "Under the body on SMA, SMB, SMC and tantalum; outward on SOD-123",
-              choices=[("molded", "Bent under the body"), ("gullwing", "Outward")]),
+              "Under the body on SMA, SMB, SMC and tantalum; outward on SOD-123; flat on SOD-123F",
+              choices=[("molded", "Bent under the body"), ("gullwing", "Outward"), ("flat", "Outward, flat")]),
         param("STRING", "style", "Package", "METADATA", "SMA",
               "Diode package for the footprint name; tantalum is named by its EIA size"),
         *span("span_x", "span X", "Overall length, over the leads", 4.93, 5.28),
@@ -129,8 +132,10 @@ FAMILIES = {
         count("pins_x", "Pins X", 11, 1, "Pins in the top row and in the bottom row; pin 1 is in the middle"),
         count("pins_y", "Pins Y", 11, 1, "Pins in each side column"),
         mm("pitch", "Pitch", "PADS", 1.27), *OMIT, *COMMON]),
-    "tab": ("IPC-7351 SOT-223 / SOT-89 / DPAK", [
+    "tab": ("IPC-7351 SOT-223 / DPAK / PowerPAK", [
         param("STRING", "style", "Package", "METADATA", "TO-252", "Start of the footprint name, such as SOT-223"),
+        param("ENUM", "leads", "Leads", "PACKAGE", 0, "Under the body on PowerPAK, 5x6 mm power DFN and TOLL",
+              choices=[("gullwing", "Gullwing"), ("nolead", "Under the body")]),
         *span("span_x", "span X", "Lead tips to the end of the tab", 9.4, 10.41),
         *span("body_x", "body X", "Body size along the leads, without the tab", 5.97, 6.22),
         *span("body_y", "body Y", "Body size across the leads", 6.35, 6.73),
@@ -164,6 +169,35 @@ FAMILIES = {
               choices=[("", "Every position"), ("A1", "Staggered, from A1"), ("A2", "Staggered, from A2")]),
         param("STRING", "omit", "Omit balls", "PADS", "", "Balls that are not there: A1, or a block such as D4-G7"),
         *COMMON]),
+    "melf": ("IPC-7351 MELF", [
+        param("ENUM", "prefix", "Part type", "PACKAGE", 0, "Pad 1 is a diode's cathode",
+              choices=[("D", "Diode"), ("R", "Resistor")]),
+        param("STRING", "style", "Package", "METADATA", "MiniMELF", "For the footprint name, such as MicroMELF"),
+        *span("length", "length", "Length, caps included", 3.3, 3.7),
+        *span("width", "diam.", "Diameter of the caps", 1.35, 1.6),
+        *span("terminal", "cap L", "Length of a cap", 0.25, 0.4),
+        *(p for p in COMMON if p["key"] != "height")]),
+    "can": ("IPC-7351 Electrolytic / HC-49", [
+        param("ENUM", "prefix", "Part type", "PACKAGE", 0, "Pad 1 is a capacitor's plus",
+              choices=[("CP", "Electrolytic capacitor"), ("Y", "Crystal, two leads")]),
+        *span("span_x", "span X", "Over the ends of both leads", 7.0, 7.8),
+        *span("body_x", "base X", "Plastic base, along the leads", 6.4, 6.8),
+        *span("body_y", "base Y", "Plastic base, across the leads", 6.4, 6.8),
+        *span("lead_len", "lead L", "Length of a lead, from its end to where it goes into the base", 2.5, 2.9),
+        *span("lead_width", "lead W", "Lead width", 0.55, 0.75),
+        mm("can", "Can diam.", "PACKAGE", 6.3, "For the name and the 3D model; 0 when unknown"),
+        *({**p, "default": 5.4, "tip": "Parts above 10 mm get larger pads"} if p["key"] == "height" else p
+          for p in COMMON)]),
+    "crystal": ("IPC-7351 Crystal / oscillator", [
+        param("ENUM", "prefix", "Part type", "PACKAGE", 0, "Only changes the name",
+              choices=[("Y", "Crystal"), ("X", "Oscillator")]),
+        *span("body_x", "body X", "Body size, left to right", 3.1, 3.3),
+        *span("body_y", "body Y", "Body size, top to bottom", 2.4, 2.6),
+        *span("lead_len", "term. X", "Terminal size, left to right", 0.8, 1.0),
+        *span("lead_width", "term. Y", "Terminal size, top to bottom", 0.7, 0.9),
+        *span("setback", "inset", "Body edges to the terminals; 0 for most parts", 0, 0),
+        param("INTEGER", "pins", "Pads", "PADS", 4, "4, with pad 1 at the bottom left, or 2", min=2, max=4, multiple=2),
+        *COMMON]),
 }
 
 
@@ -186,7 +220,7 @@ def build(family: str, v: dict, rules: Rules = Rules(), maker: MakerPads | None 
             raise ValueError(f"{label.replace('Min ', '')}: the nominal is outside the min and max")
         return Dim(lo, hi, nom)
 
-    common = dict(density=Density(v["density"]), height=v["height"] or None, name=v["name"].strip() or None,
+    common = dict(density=Density(v["density"]), height=v.get("height") or None, name=v["name"].strip() or None,
                   rules=rules, maker=maker)
     if family == "chip":
         return chip_part(dim("length"), dim("width"), terminal=dim("terminal"), prefix=v["prefix"], **common)
@@ -194,6 +228,16 @@ def build(family: str, v: dict, rules: Rules = Rules(), maker: MakerPads | None 
         return molded_part(dim("span_x"), dim("body_x"), dim("body_y"), dim("lead_len"), dim("lead_width"),
                            prefix=v["prefix"], leads=v["leads"], style=v["style"].strip() if v["prefix"] == "D" else "",
                            **common)
+    if family == "melf":
+        del common["height"]
+        return melf_part(dim("length"), dim("width"), dim("terminal"), prefix=v["prefix"], style=v["style"].strip(),
+                         **common)
+    if family == "can":
+        return can_part(dim("span_x"), dim("body_x"), dim("body_y"), dim("lead_len"), dim("lead_width"),
+                        prefix=v["prefix"], can=v["can"], **common)
+    if family == "crystal":
+        return crystal(dim("body_x"), dim("body_y"), dim("lead_len"), dim("lead_width"), setback=dim("setback"),
+                       pins=v["pins"], prefix=v["prefix"], **common)
     if family == "bga":
         return bga(dim("body_x"), dim("body_y"), dim("ball"), v["pitch"], v["pins_x"], v["pins_y"],
                    pitch_y=v["pitch_y"] or None, stagger=v["stagger"],
@@ -221,7 +265,7 @@ def build(family: str, v: dict, rules: Rules = Rules(), maker: MakerPads | None 
     if family == "tab":
         return tab_part(dim("span_x"), dim("body_x"), dim("body_y"), dim("lead_len"), dim("lead_width"), dim("tab_len"),
                         dim("tab_width"), v["tab_out"], v["pitch"], v["pins"], tab_number=v["tab_number"],
-                        joined=v["joined"],
+                        joined=v["joined"], leads=v["leads"],
                         style=v["style"].strip() or "TO-252", **common)
     common.update(keep_numbers=v["keep_numbers"], ep=pair("ep_w", "ep_h", "exposed pad"),
                   ep_mask=pair("mask_w", "mask_h", "mask opening"))
@@ -230,6 +274,7 @@ def build(family: str, v: dict, rules: Rules = Rules(), maker: MakerPads | None 
         return qfn(*body, *lead, v["pins_x"], v["pins_y"], setback=dim("setback"), pitch_x=v["pitch_x"] or None,
                    pin1_top=v["pin1_top"], **common)
     if family == "soic":
-        return soic(*body, dim("span_x"), *lead, v["pins"], style=v["style"].strip() or "SOIC", **common)
+        return soic(*body, dim("span_x"), *lead, v["pins"], style=v["style"].strip() or "SOIC",
+                    leads=v["leads"], **common)
     return qfp(*body, dim("span_x"), dim("span_y"), *lead, v["pins_x"], v["pins_y"],
                style=v["style"].strip() or "QFP", **common)

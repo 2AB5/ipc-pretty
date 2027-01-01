@@ -11,8 +11,8 @@ from functools import partial
 
 from . import model
 from .dims import Dim
-from .families import MakerPads, Pattern, Rules, ball_grid, chip, gullwing, nolead, tabbed, two_lead
-from .goals import Density, Goals, goals_for
+from .families import MakerPads, Pattern, Rules, ball_grid, chip, corner_pads, gullwing, nolead, tabbed, two_lead
+from .goals import TALL_CAN, Density, Goals, goals_for
 from .solver import Process, snap
 
 SILK_WIDTH, FAB_WIDTH, COURTYARD_WIDTH = 0.12, 0.10, 0.05
@@ -140,20 +140,22 @@ def qfn(body_x: Dim, body_y: Dim, lead_len: Dim, lead_width: Dim, pitch: float,
 def soic(body_x: Dim, body_y: Dim, span: Dim, lead_len: Dim, lead_width: Dim, pitch: float, pins: int,
          *, omit: tuple[int, ...] = (), keep_numbers: bool = False, ep: tuple[float, float] | None = None,
          ep_mask: tuple[float, float] | None = None, vias: Vias | None = None, height: float | None = None,
-         style: str = "SOIC",
+         style: str = "SOIC", leads: str = "gullwing",
          density: Density = Density.NOMINAL, process: Process = Process(), goals: Goals | None = None,
          paste_windows: tuple[int, int] | None = None, paste_coverage: float = PASTE_COVERAGE,
          rules: Rules = Rules(), maker: MakerPads | None = None, name: str | None = None) -> Footprint:
     """SOIC, SSOP, TSSOP, MSOP: gullwing leads left and right.
 
     `pins` counts all positions, including any in `omit` (see qfn). `span` is lead tip to lead tip.
-    `style` only sets the name.
+    `style` only sets the name. `leads` is "gullwing", or "flat" for SOT-563 and SOT-23F.
     """
     if pins < 2 or pins % 2:
         raise ValueError("the pin count must be even; count empty positions too and list them in omit")
+    if leads == "flat":
+        goals = goals or goals_for("flat", Density(density))
     return _gullwing(style, body_x, body_y, span, None, lead_len, lead_width, pitch, 0, pins // 2, "left", omit,
                      keep_numbers, ep, ep_mask, vias, height, Density(density), process, goals, paste_windows,
-                     paste_coverage, rules, maker, name)
+                     paste_coverage, rules, maker, name, leads)
 
 
 def qfp(body_x: Dim, body_y: Dim, span_x: Dim, span_y: Dim, lead_len: Dim, lead_width: Dim, pitch: float,
@@ -191,7 +193,7 @@ def plcc(body_x: Dim, body_y: Dim, span_x: Dim, span_y: Dim, lead_len: Dim, lead
 
 def _gullwing(style, body_x, body_y, span_x, span_y, lead_len, lead_width, pitch, pins_x, pins_y, pin1, omit,
               keep_numbers, ep, ep_mask, vias, height, density, process, goals, paste_windows,
-              paste_coverage, rules, maker, name) -> Footprint:
+              paste_coverage, rules, maker, name, leads="gullwing") -> Footprint:
     _check_perimeter(body_x, body_y, lead_width, pitch, pitch, pins_x, pins_y, ep, ep_mask)
     for span, body in ((span_x, body_x), (span_y, body_y)):
         if span and span.nom <= body.nom:
@@ -201,13 +203,15 @@ def _gullwing(style, body_x, body_y, span_x, span_y, lead_len, lead_width, pitch
     ipc = None
     if height:
         ipc_style = style if style in ("SOJ", "PLCC") else "QFP" if span_y else "SOIC" if style == "SOIC" else "SOP"
+        if leads == "flat":
+            ipc_style = "SOTFL" if style.upper().startswith("SOT") else "SOPFL"
         spans = (span_x.nom, span_y.nom) if span_y else (span_x.nom,)
         ipc = ipc_name(ipc_style, pitch, spans, height, 2 * (pins_x + pins_y) - len(set(omit)) + bool(ep), density)
     tags = style if style in ("SOJ", "PLCC") else f"{style} {'QFP' if span_y else 'SO'}"
     fp = _build(p, style, tags, body_x, body_y, pitch, pitch, pins_x, pins_y, pin1, omit,
                 keep_numbers, ep, ep_mask, vias, density, ipc, paste_windows, paste_coverage, rules, name)
-    usual = {"SOJ": 3.5, "PLCC": 4.4}.get(style) or (1.6 if span_y else 1.75 if pitch > 1 else 1.1)
-    fp.solids = partial(model.perimeter, "jlead" if style in ("SOJ", "PLCC") else "gullwing", _leads(fp), p, fp.body,
+    usual = {"SOJ": 3.5, "PLCC": 4.4}.get(style) or (0.6 if leads == "flat" else 1.6 if span_y else 1.75 if pitch > 1 else 1.1)
+    fp.solids = partial(model.perimeter, "jlead" if style in ("SOJ", "PLCC") else leads, _leads(fp), p, fp.body,
                         (span_x.nom / 2, span_y.nom / 2 if span_y else 0), (lead_len.nom, lead_len.nom),
                         lead_width.nom, height or usual, ep)
     return fp
@@ -258,10 +262,10 @@ def molded_part(span: Dim, body_x: Dim, body_y: Dim, lead_len: Dim, lead_width: 
                 style: str = "", leads: str = "molded", height: float | None = None,
                 density: Density = Density.NOMINAL, process: Process = Process(), goals: Goals | None = None,
                 rules: Rules = Rules(), maker: MakerPads | None = None, name: str | None = None) -> Footprint:
-    """Molded diode (SMA, SMB, SMC, SOD-123) or tantalum capacitor, with a polarity mark at pad 1.
+    """Molded diode (SMA, SMB, SMC, SOD-123, SOD-123F) or tantalum capacitor, with a polarity mark at pad 1.
 
     Pad 1 is the cathode of a diode and the positive end of a capacitor. `span` is the length over
-    the leads; `leads` is "molded" or "gullwing", see two_lead.
+    the leads; `leads` is "molded", "gullwing" or "flat", see two_lead.
     """
     density = Density(density)
     if prefix not in MOLDED_KINDS:
@@ -275,12 +279,12 @@ def molded_part(span: Dim, body_x: Dim, body_y: Dim, lead_len: Dim, lead_width: 
         auto = f"CP_EIA-{l:02d}{w:02d}" + (f"-{int(snap(height * 10, 1)):02d}" if height else "")
     ipc = None
     if height:
-        ipc_style = "SOD" if leads == "gullwing" and prefix == "D" else ipc_style
+        ipc_style = {"gullwing": "SOD", "flat": "SODFL"}.get(leads, ipc_style) if prefix == "D" else ipc_style
         ipc = f"{ipc_style}{l:02d}{w:02d}X{int(snap(height * 100, 1))}{density.value}"
     size = f"{body_x.nom:g}x{body_y.nom:g} mm body, {span.nom:g} mm over the leads"
     fp = _two_pads(p, name or auto + _suffix(density), f"Molded {tags}, {size}", tags, pad1, body_x, body_y,
                    density, ipc, rules)
-    usual = min((0.7 if leads == "gullwing" else 0.85) * body_y.nom, 2.8 if prefix == "CP" else 2.3)
+    usual = min((0.85 if leads == "molded" else 0.7) * body_y.nom, 2.8 if prefix == "CP" else 2.3)
     fp.solids = partial(model.molded_two, leads, prefix == "CP", span.nom, fp.body, lead_len.nom, lead_width.nom,
                         height or usual)
     return fp
@@ -291,8 +295,8 @@ def tab_part(span: Dim, body_x: Dim, body_y: Dim, lead_len: Dim, lead_width: Dim
              joined: int = 0, style: str = "TO-252", vias: Vias | None = None, height: float | None = None,
              paste_coverage: float = PASTE_COVERAGE, density: Density = Density.NOMINAL,
              process: Process = Process(), goals: Goals | None = None, rules: Rules = Rules(),
-             maker: MakerPads | None = None, name: str | None = None) -> Footprint:
-    """SOT-223, SOT-89, DPAK, D2PAK: leads on the left, tab on the right, origin halfway along the span.
+             maker: MakerPads | None = None, name: str | None = None, leads: str = "gullwing") -> Footprint:
+    """SOT-223, SOT-89, DPAK, D2PAK, PowerPAK: leads on the left, tab on the right, origin halfway along the span.
 
     span         lead tips to the end of the tab
     tab_len      soldered length of the tab, measured from its end
@@ -300,12 +304,16 @@ def tab_part(span: Dim, body_x: Dim, body_y: Dim, lead_len: Dim, lead_width: Dim
     pins, omit   lead positions, and those without a lead, such as the cut middle lead of a DPAK
     tab_number   0 takes the number of the joined lead or a single omitted lead, or else the one after the last
     joined       the lead that runs on into the tab, such as 2 on SOT-89; its pad reaches the tab pad
+    leads        "gullwing", or "nolead" for flat terminals under the body, as on PowerPAK and TOLL
     """
     density = Density(density)
     if (pins - 1) * pitch + lead_width.max > body_y.max:
         raise ValueError(f"{pins} leads at {pitch} mm pitch do not fit on a {body_y.nom:g} mm side")
     leads_out = span.nom - body_x.nom - tab_out
-    if tab_out < 0 or leads_out <= 0:
+    if leads == "nolead":
+        goals = goals or goals_for("nolead", density)
+        leads_out = round(leads_out, 6)
+    if tab_out < 0 or leads_out < 0 or (leads_out == 0 and leads != "nolead"):
         raise ValueError("the overall length must be larger than the body plus the tab outside it")
     if any(not 1 <= n <= pins for n in omit) or len(set(omit)) >= pins:
         raise ValueError(f"omitted leads must be between 1 and {pins}, and at least one lead must stay")
@@ -356,9 +364,98 @@ def tab_part(span: Dim, body_x: Dim, body_y: Dim, lead_len: Dim, lead_width: Dim
     descr = f"{style}, {count} leads and a tab, {body_x.nom:g}x{body_y.nom:g} mm body, {pitch:g} mm pitch"
     fp = _finish(p, name or auto, descr, style, pads, graphics, body_x, body_y, density, ipc, warnings)
     at = {n: round((n - (pins + 1) / 2) * pitch, 6) for n in range(1, pins + 1) if n not in omit}
-    usual = 1.6 if body_x.nom < 5 else 2.3 if body_x.nom < 8 else 4.4
+    usual = 1.0 if leads == "nolead" else 1.6 if body_x.nom < 5 else 2.3 if body_x.nom < 8 else 4.4
     fp.solids = partial(model.tab, list(at.values()), at[joined] if joined else None, span.nom, fp.body, lead_len.nom,
-                        lead_width.nom, tab_len.nom, tab_width.nom, tab_out, height or usual)
+                        lead_width.nom, tab_len.nom, tab_width.nom, tab_out, height or usual, leads == "nolead")
+    return fp
+
+
+def melf_part(length: Dim, diameter: Dim, terminal: Dim, *, prefix: str = "D", style: str = "",
+              density: Density = Density.NOMINAL, process: Process = Process(), goals: Goals | None = None,
+              rules: Rules = Rules(), maker: MakerPads | None = None, name: str | None = None) -> Footprint:
+    """MELF, MiniMELF or MicroMELF resistor or diode: round, with a metal cap on each end. Pad 1 is the cathode."""
+    density = Density(density)
+    if prefix not in ("R", "D"):
+        raise ValueError("prefix must be R or D")
+    _, tags, pad1 = CHIP_KINDS[prefix]
+    p = chip(length, diameter, terminal=terminal, density=density, process=process,
+             goals=goals or goals_for("melf", density), rules=rules, maker=maker)
+    l, d = (int(snap(v.nom * 10, 1)) for v in (length, diameter))
+    auto = f"{prefix}_{style or 'MELF'}{'' if style else f'_{length.nom:g}x{diameter.nom:g}mm'}"
+    fp = _two_pads(p, name or auto + _suffix(density), f"MELF {tags}, {length.nom:g} mm long, {diameter.nom:g} mm thick",
+                   f"{tags} MELF", pad1, length, diameter, density, f"{prefix}{'IO' if prefix == 'D' else 'ES'}MELF"
+                   f"{l:02d}{d:02d}{density.value}", rules)
+    fp.solids = partial(model.melf, prefix, length.nom, diameter.nom, terminal.nom)
+    return fp
+
+
+def can_part(span: Dim, body_x: Dim, body_y: Dim, lead_len: Dim, lead_width: Dim, *, prefix: str = "CP",
+             can: float = 0, height: float | None = None, density: Density = Density.NOMINAL,
+             process: Process = Process(), goals: Goals | None = None, rules: Rules = Rules(),
+             maker: MakerPads | None = None, name: str | None = None) -> Footprint:
+    """Aluminum electrolytic capacitor (CP, pad 1 is the positive end) or two-lead crystal in a metal can (Y).
+
+    span     over the ends of both leads
+    body     the plastic base
+    can      diameter of the can, for the name and the 3D model
+    height   parts above 10 mm get larger pads
+    """
+    density = Density(density)
+    if prefix not in ("CP", "Y"):
+        raise ValueError("prefix must be CP or Y")
+    if can < 0 or can > max(body_x.max, body_y.max) + 1e-9:
+        raise ValueError("the can must fit on the base")
+    p = two_lead(span, body_x, body_y, lead_len, lead_width, density=density, process=process, rules=rules,
+                 maker=maker, goals=goals or goals_for("can_tall" if height and height > TALL_CAN else "can", density))
+    if not height and not maker:
+        p.warnings.append(f"no height given; the pads are for parts up to {TALL_CAN:g} mm high")
+    size = f"{body_x.nom:g}x{body_y.nom:g}"
+    if prefix == "CP":
+        auto = f"CP_Elec_{can:g}" + (f"x{height:g}" if height else "") + "mm" if can else f"CP_Elec_{size}mm"
+        tags, pad1, descr = "capacitor aluminum electrolytic", "positive", f"Aluminum electrolytic capacitor, {size} mm base"
+    else:
+        auto, tags, pad1, descr = f"Crystal_2Lead_{size}mm", "crystal", "", f"Two-lead crystal, {size} mm base"
+    ipc = None
+    if height and prefix == "CP":
+        ipc = f"CAPAE{int(snap(body_x.nom * 100, 1))}X{int(snap(height * 100, 1))}{density.value}"
+    fp = _two_pads(p, name or auto + _suffix(density), descr, tags, pad1, body_x, body_y, density, ipc, rules)
+    fp.solids = partial(model.can, prefix, span.nom, fp.body, lead_len.nom, lead_width.nom,
+                        can or 0.95 * min(fp.body), height or (0.9 * body_x.nom if prefix == "CP" else 4))
+    return fp
+
+
+def crystal(body_x: Dim, body_y: Dim, term_x: Dim, term_y: Dim, *, pins: int = 4, setback: Dim | None = None,
+            prefix: str = "Y", height: float | None = None, density: Density = Density.NOMINAL,
+            process: Process = Process(), goals: Goals | None = None, rules: Rules = Rules(),
+            maker: MakerPads | None = None, name: str | None = None) -> Footprint:
+    """Ceramic crystal (Y) or oscillator (X) with four terminals under the corners, or two under the ends.
+
+    Terminal 1 is at the bottom left and the numbers run counter-clockwise, as in the makers' top views.
+    `setback` is the distance from the body edges to the terminals.
+    """
+    density = Density(density)
+    if pins not in (2, 4):
+        raise ValueError("a crystal has 2 or 4 pads here; use DFN for other oscillators")
+    if prefix not in ("X", "Y"):
+        raise ValueError("prefix must be X or Y")
+    p = corner_pads(body_x, body_y, term_x, term_y, pins=pins, setback=setback, density=density, process=process,
+                    goals=goals, rules=rules, maker=maker)
+    x, w, h = p.x.center, p.x.length, p.x.X
+    y = p.y.center if p.y else 0
+    spots = [(-x, y), (x, y), (x, -y), (-x, -y)][:pins]
+    pads = _shaped([Pad(str(n), *at, w, h) for n, at in enumerate(spots, 1)], rules)
+    if pins == 4:  # made with pad 1 at the top left, then turned over
+        upside_down = [replace(q, y=-q.y) for q in pads]
+        graphics = _silk(upside_down, body_x, body_y, rules, pin1="left") + _fab(body_x.nom, body_y.nom)
+        graphics = [replace(g, points=tuple((a, -b) for a, b in g.points)) for g in graphics]
+    else:
+        graphics = _silk(pads, body_x, body_y, rules) + _fab(body_x.nom, body_y.nom, pin1=False)
+    kind, size = {"Y": "Crystal", "X": "Oscillator"}[prefix], f"{body_x.nom:g}x{body_y.nom:g}"
+    code = "".join(f"{math.floor(v.nom * 10 + 1e-6):02d}" for v in (body_x, body_y))
+    fp = _finish(p, name or f"{kind}_{code}-{pins}Pin_{size}mm{_suffix(density)}", f"{kind}, {pins} pads, {size} mm body",
+                 kind.lower(), pads, graphics, body_x, body_y, density, None, list(p.warnings))
+    fp.solids = partial(model.crystal, [(a, -b) for a, b in spots], fp.body, (term_x.nom, term_y.nom),
+                        setback.nom if setback else 0, height or 0.3 * min(fp.body))
     return fp
 
 

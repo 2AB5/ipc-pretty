@@ -116,6 +116,8 @@ def _edges(pad: Pad, along: str, side: int) -> tuple[float, float, float]:
 def _direction(pad: Pad, fp: Footprint):
     """The axis a perimeter pad points along and its side, or None for a pad in the middle and for balls."""
     p = fp.pattern
+    if p.corners:
+        return None
     if p.ball or (abs(pad.x) < 1e-9 and abs(pad.y) < 1e-9):
         return None
     for along, land, at in (("x", p.x, pad.x), ("x", p.tab, pad.x), ("y", p.y, pad.y)):
@@ -192,6 +194,18 @@ def compare(text: str, footprints: dict[Density, Footprint]) -> Match:
                     notes.append(_note(edge, "short", least - sign * have[k]))
                 elif sign * have[k] > most + TOLERANCE + 1e-6:
                     notes.append(_note(edge, "long", sign * have[k] - most))
+        elif fp.pattern.corners:
+            for along, name in (("x", "left and right"), ("y", "top and bottom")):
+                side = 1 if (ours.x if along == "x" else ours.y) > 0 else -1
+                want = {d: _edges(levels[d][i], along, side) for d in Density}
+                have = _edges(pad, along, side)
+                for k, sign in enumerate((1, -1)):
+                    least, most = (sign * want[d][k] for d in (Density.LEAST, Density.MOST))
+                    edge = f"{'outer' if sign > 0 else 'inner'} edge, {name},"
+                    if sign * have[k] < least - TOLERANCE - 1e-6:
+                        notes.append(f"{edge} {least - sign * have[k]:.2f} mm short of Least")
+                    elif sign * have[k] > most + TOLERANCE + 1e-6:
+                        notes.append(f"{edge} {sign * have[k] - most:.2f} mm beyond Most")
         else:
             off = math.hypot(pad.x - ours.x, pad.y - ours.y)
             if off > TOLERANCE:

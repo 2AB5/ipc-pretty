@@ -57,7 +57,7 @@
         {
             "identifier": "tab",
             "scopes": ["footprint_wizard"],
-            "name": "IPC-7351 SOT-223 / SOT-89 / DPAK",
+            "name": "IPC-7351 SOT-223 / DPAK / PowerPAK",
             "description": "Leads on one side and a wide tab on the other",
             "entrypoint": "tab.py"
         },
@@ -67,6 +67,27 @@
             "name": "IPC-7351 BGA",
             "description": "Ball grids, with or without empty positions",
             "entrypoint": "bga.py"
+        },
+        {
+            "identifier": "melf",
+            "scopes": ["footprint_wizard"],
+            "name": "IPC-7351 MELF",
+            "description": "Round diodes and resistors: MELF, MiniMELF and MicroMELF",
+            "entrypoint": "melf.py"
+        },
+        {
+            "identifier": "can",
+            "scopes": ["footprint_wizard"],
+            "name": "IPC-7351 Electrolytic / HC-49",
+            "description": "Aluminum electrolytic capacitors and crystals with two leads",
+            "entrypoint": "can.py"
+        },
+        {
+            "identifier": "crystal",
+            "scopes": ["footprint_wizard"],
+            "name": "IPC-7351 Crystal / oscillator",
+            "description": "Ceramic crystals and oscillators with four or two pads",
+            "entrypoint": "crystal.py"
         }
     ]
 }
