@@ -35,6 +35,7 @@ class MakerPads:
     gap_y: float | None = None  # the same for the top and bottom rows, when it differs
     tab_length: float = 0
     tab_width: float = 0
+    hole: float = 0    # through-hole parts: the hole, with the pad in `width`
 
     def land(self, axis: str) -> Land:
         gap = self.gap_y if axis == "y" and self.gap_y is not None else self.gap
@@ -60,6 +61,8 @@ class Pattern:
     tab: Land | None = None
     ball: float | None = None
     corners: bool = False  # every pad lies in both a row of `x` and a row of `y`
+    hole: float | None = None
+    source: str = "IPC-7351B"  # the rules behind the pads
 
 
 def chip(length: Dim, width: Dim, *, terminal: Dim | None = None, gap: Dim | None = None,

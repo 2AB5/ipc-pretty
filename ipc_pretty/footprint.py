@@ -25,6 +25,7 @@ VIA_DRILL, VIA_RING = 0.30, 0.15  # hole diameter (KiCad's default minimum), and
 MIN_HOLE_WEB = 0.25      # warn when two holes are closer, edge to edge; KiCad's default limit
 
 COPPER, PASTE_ONLY, ALL_COPPER = ("F.Cu", "F.Mask", "F.Paste"), ("F.Paste",), ("*.Cu",)
+HOLE = ("*.Cu", "*.Mask")  # the pad of a through-hole lead
 
 
 @dataclass(frozen=True)
@@ -39,6 +40,7 @@ class Pad:
     drill: float = 0.0
     corner: float = Rules.corner
     corner_max: float = Rules.corner_max
+    plated: bool = True
 
     @property
     def corner_ratio(self) -> float:
@@ -68,8 +70,36 @@ class Poly:
 
 
 @dataclass(frozen=True)
+class Arc:
+    """A circle, or the part of it from `start` to `end`. Degrees, from the right and then down."""
+    layer: str
+    width: float
+    x: float
+    y: float
+    r: float
+    start: float = 0.0
+    end: float = 360.0
+    filled: bool = False
+
+    def at(self, angle: float) -> tuple[float, float]:
+        a = math.radians(angle)
+        return round(self.x + self.r * math.cos(a), 6), round(self.y + self.r * math.sin(a), 6)
+
+    @property
+    def full(self) -> bool:
+        return self.end - self.start >= 360
+
+    @property
+    def points(self) -> tuple[tuple[float, float], ...]:
+        """The outermost points."""
+        turns = range(math.ceil(self.start / 90), math.floor(self.end / 90) + 1)
+        return (self.at(self.start), *(self.at(90 * k) for k in turns), self.at(self.end))
+
+
+@dataclass(frozen=True)
 class Text:
     text: str
+    x: float
     y: float
     layer: str
     size: float
@@ -82,20 +112,23 @@ class Footprint:
     description: str
     tags: str
     pads: list[Pad]
-    graphics: list[Poly]
+    graphics: list[Poly | Arc]
     body: tuple[float, float]
     courtyard: tuple[float, float]
     pattern: Pattern
     warnings: list[str] = field(default_factory=list)
     solids: partial | None = field(default=None, compare=False)  # makes the 3D model
+    center: tuple[float, float] = (0.0, 0.0)  # of the courtyard; through-hole parts have pin 1 at the origin
+    mount: str = "smd"  # or "through_hole", or "" for a mounting hole
 
     def texts(self) -> tuple[Text, Text, Text]:
         # On very small parts the pin 1 arrow reaches past the courtyard; keep the text off it.
-        silk = max((abs(y) + g.width / 2 for g in self.graphics for _, y in g.points), default=0)
+        cx, cy = self.center
+        silk = max((abs(y - cy) + g.width / 2 for g in self.graphics for _, y in g.points), default=0)
         y = max(self.courtyard[1] / 2, silk) + 0.75
         size = max(0.25, min(1.0, round(self.body[0] / 4, 2)))
-        return (Text("REF**", -y, "F.SilkS", 1, 0.15), Text(self.name, y, "F.Fab", 1, 0.15),
-                Text("${REFERENCE}", 0, "F.Fab", size, round(size * 0.15, 3)))
+        return (Text("REF**", cx, round(cy - y, 4), "F.SilkS", 1, 0.15), Text(self.name, cx, round(cy + y, 4), "F.Fab", 1, 0.15),
+                Text("${REFERENCE}", cx, cy, "F.Fab", size, round(size * 0.15, 3)))
 
 
 def qfn(body_x: Dim, body_y: Dim, lead_len: Dim, lead_width: Dim, pitch: float,
@@ -606,7 +639,7 @@ def _build(p, kind, tags, body_x, body_y, pitch, pitch_x, pins_x, pins_y, pin1, 
 
 
 def _shaped(pads, rules: Rules) -> list[Pad]:
-    return [replace(q, corner=rules.corner, corner_max=rules.corner_max) for q in pads]
+    return [q if q.drill else replace(q, corner=rules.corner, corner_max=rules.corner_max) for q in pads]
 
 
 def _leads(fp) -> list[Pad]:
@@ -749,7 +782,7 @@ def _vias(number, ep, vias: Vias, windows):
     if web < MIN_HOLE_WEB - 1e-9:
         notes.append(f"vias: only {web:.2f} mm between holes")
     holes = [Pad(number, round((i - (vias.x - 1) / 2) * steps[0], 6), round((j - (vias.y - 1) / 2) * steps[1], 6),
-                 size, size, ALL_COPPER, drill=vias.drill) for i in range(vias.x) for j in range(vias.y)]
+                 size, size, ALL_COPPER, drill=vias.drill, corner=0.5, corner_max=size) for i in range(vias.x) for j in range(vias.y)]
     r = vias.drill / 2
     wet = sum(any(a - r < v.x < c + r and b - r < v.y < d + r for a, b, c, d in (w.box for w in windows))
               for v in holes)

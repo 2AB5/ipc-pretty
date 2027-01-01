@@ -64,6 +64,14 @@ def test_check_reads_custom_pads_and_skips_holes():
     assert pad.box == (.5, -1, 4, 1)
 
 
+def test_check_reads_what_kicad_11_saves():
+    text = dumps(soic(**SO8))
+    saved = '(kicad_footprint_lib (version 20261031) (generator "kicad_footprint_editor")\n' + text + ")"
+    assert read_pads(saved) == read_pads(text)
+    with pytest.raises(ValueError):
+        read_pads("(kicad_footprint_lib (version 20261031))")
+
+
 def test_check_from_the_command_line(tmp_path, capsys):
     from ipc_pretty.__main__ import main
     chip = dict(length=Dim(1.5, 1.7), width=Dim(.7, .9), terminal=Dim(.2, .5))

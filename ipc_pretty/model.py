@@ -9,7 +9,9 @@ from dataclasses import dataclass
 
 COLOURS = {"body": (0.11, 0.11, 0.12), "metal": (0.78, 0.78, 0.80), "mark": (0.85, 0.85, 0.85),
            "ceramic": (0.93, 0.92, 0.88), "capacitor": (0.66, 0.53, 0.37), "ferrite": (0.27, 0.27, 0.29),
-           "tantalum": (0.86, 0.58, 0.16), "substrate": (0.12, 0.33, 0.20), "cathode": (0.15, 0.55, 0.25)}
+           "tantalum": (0.86, 0.58, 0.16), "substrate": (0.12, 0.33, 0.20), "cathode": (0.15, 0.55, 0.25),
+           "led": (0.80, 0.10, 0.10), "blue": (0.10, 0.25, 0.60),
+           "gold": (0.86, 0.70, 0.35)}
 MARK = 0.02  # height of a pin 1 or polarity mark
 
 
@@ -182,23 +184,24 @@ def chip(prefix, length, width, terminal, height) -> list:
     return out
 
 
+def bar(colour, x0, x1, r, z, sides=24) -> Solid:
+    """A lying cylinder around the height z."""
+    points = [(x, r * math.cos(a), z + r * math.sin(a)) for x in (x0, x1)
+              for a in (2 * math.pi * i / sides for i in range(sides))]
+    faces = [tuple(range(sides - 1, -1, -1)), tuple(range(sides, 2 * sides))]
+    faces += [(i, (i + 1) % sides, (i + 1) % sides + sides, i + sides) for i in range(sides)]
+    return Solid(colour, tuple(points), tuple(faces))
+
+
 def melf(prefix, length, diameter, terminal) -> list:
     """Lies on the board, so the cylinders are drawn with flat sides."""
-    sides, terminal = 24, min(terminal, 0.45 * length)
-
-    def bar(colour, x0, x1, r):
-        points = [(x, r * math.cos(a), diameter / 2 + r * math.sin(a)) for x in (x0, x1)
-                  for a in (2 * math.pi * i / sides for i in range(sides))]
-        faces = [tuple(range(sides - 1, -1, -1)), tuple(range(sides, 2 * sides))]
-        faces += [(i, (i + 1) % sides, (i + 1) % sides + sides, i + sides) for i in range(sides)]
-        return Solid(colour, tuple(points), tuple(faces))
-
+    terminal, z = min(terminal, 0.45 * length), diameter / 2
     half, r = length / 2, diameter / 2
     free = length - 2 * terminal
-    out = [bar("body" if prefix == "D" else "ceramic", 0.05 * terminal - half, half - 0.05 * terminal, 0.93 * r)]
-    out += [bar("metal", -half, terminal - half, r), bar("metal", half - terminal, half, r)]
+    out = [bar("body" if prefix == "D" else "ceramic", 0.05 * terminal - half, half - 0.05 * terminal, 0.93 * r, z)]
+    out += [bar("metal", -half, terminal - half, r, z), bar("metal", half - terminal, half, r, z)]
     if prefix == "D":
-        out.append(bar("mark", -0.35 * free, -0.15 * free, 0.95 * r))
+        out.append(bar("mark", -0.35 * free, -0.15 * free, 0.95 * r, z))
     return out
 
 

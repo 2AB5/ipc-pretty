@@ -4,7 +4,7 @@ from __future__ import annotations
 import math
 import re
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from .footprint import Footprint, Pad
 from .goals import Density
@@ -30,14 +30,18 @@ def _parse(text: str) -> list:
     return stack[0][0]
 
 
-def read_pads(text: str) -> list[Pad]:
-    """The numbered SMD copper pads of a .kicad_mod file. Turned pads are read as their outline box."""
+def read_pads(text: str, holes: bool = False) -> list[Pad]:
+    """The numbered pads of a .kicad_mod file, either surface-mount or with holes. Turned pads are read as their
+    outline box."""
     tree = _parse(text)
+    if tree[:1] == ["kicad_footprint_lib"]:  # KiCad 11
+        tree = next((x for x in tree if isinstance(x, list) and x[:1] == ["footprint"]), [])
     if tree[:1] not in (["footprint"], ["module"]):
         raise ValueError("this is not a KiCad footprint file")
     pads = []
     for item in tree:
-        if not (isinstance(item, list) and item[:1] == ["pad"] and len(item) > 3 and item[1] and item[2] == "smd"):
+        if not (isinstance(item, list) and item[:1] == ["pad"] and len(item) > 3 and item[1]
+                and item[2] == ("thru_hole" if holes else "smd")):
             continue
         part = {x[0]: x[1:] for x in item if isinstance(x, list) and x}
         if not {"F.Cu", "*.Cu", "B.Cu"} & set(part.get("layers", [])):
@@ -45,6 +49,7 @@ def read_pads(text: str) -> list[Pad]:
         try:
             x, y, *turn = map(float, part["at"][:3])
             w, h = map(float, part["size"][:2])
+            drill = [float(d) for d in part["drill"] if isinstance(d, str) and d != "oval"] if holes else [0]
             box = [(-w / 2, -h / 2), (w / 2, h / 2)]
             for shape in part.get("primitives", []):
                 for points in shape[1:]:
@@ -58,9 +63,9 @@ def read_pads(text: str) -> list[Pad]:
         c, s = math.cos(a), math.sin(a)
         mx, my, w, h = (x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0
         pads.append(Pad(item[1], round(x + mx * c + my * s, 6), round(y - mx * s + my * c, 6),
-                        round(abs(w * c) + abs(h * s), 6), round(abs(w * s) + abs(h * c), 6)))
+                        round(abs(w * c) + abs(h * s), 6), round(abs(w * s) + abs(h * c), 6), drill=min(drill)))
     if not pads:
-        raise ValueError("this footprint has no surface-mount pads with a number")
+        raise ValueError(f"this footprint has no {'through-hole' if holes else 'surface-mount'} pads with a number")
     return pads
 
 
@@ -80,7 +85,7 @@ def _bounds(pads):
 
 def _turned(pads, quarter):
     for _ in range(quarter):
-        pads = [Pad(p.number, p.y, -p.x, p.h, p.w) for p in pads]
+        pads = [replace(p, x=p.y, y=-p.x, w=p.h, h=p.w) for p in pads]
     return pads
 
 
@@ -95,7 +100,7 @@ def _aligned(pads, target):
         turned = _turned(pads, quarter)
         now = _bounds([p for p in turned if p.number in shared])
         dx, dy = ((goal[i] + goal[i + 2] - now[i] - now[i + 2]) / 2 for i in (0, 1))
-        moved = [Pad(p.number, round(p.x + dx, 6), round(p.y + dy, 6), p.w, p.h) for p in turned]
+        moved = [replace(p, x=round(p.x + dx, 6), y=round(p.y + dy, 6)) for p in turned]
         off = sum(min(math.hypot(p.x - q.x, p.y - q.y) for q in target if q.number == p.number)
                   for p in moved if p.number in shared)
         if best is None or off < best[0] - 1e-6:
@@ -104,7 +109,10 @@ def _aligned(pads, target):
 
 
 def _copper(fp: Footprint) -> list[Pad]:
-    return [p for p in fp.pads if p.number and "F.Cu" in p.layers and not p.drill]
+    if fp.pattern.hole:
+        return [p for p in fp.pads if p.number and p.plated and "*.Mask" in p.layers]
+    bare = fp.pattern.source == "IPC-7351B"  # an exposed pad can have its mask opening apart
+    return [p for p in fp.pads if p.number and "F.Cu" in p.layers and not p.drill and (bare or "F.Mask" in p.layers)]
 
 
 def _edges(pad: Pad, along: str, side: int) -> tuple[float, float, float]:
@@ -158,7 +166,7 @@ def compare(text: str, footprints: dict[Density, Footprint]) -> Match:
     levels = {d: _copper(footprints[d]) for d in Density}
     nominal = levels[Density.NOMINAL]
     fp = footprints[Density.NOMINAL]
-    theirs = _aligned(read_pads(text), nominal)
+    theirs = _aligned(read_pads(text, bool(fp.pattern.hole)), nominal)
     both = {p.number for p in theirs}, {p.number for p in nominal}
     if 2 * len(both[0] & both[1]) < max(map(len, both)):
         raise ValueError(f"the file has {len(both[0])} pads and the calculated footprint {len(both[1])}; "
@@ -194,6 +202,14 @@ def compare(text: str, footprints: dict[Density, Footprint]) -> Match:
                     notes.append(_note(edge, "short", least - sign * have[k]))
                 elif sign * have[k] > most + TOLERANCE + 1e-6:
                     notes.append(_note(edge, "long", sign * have[k] - most))
+        elif fp.pattern.hole:
+            off = math.hypot(pad.x - ours.x, pad.y - ours.y)
+            if off > TOLERANCE:
+                notes.append(f"{off:.2f} mm from where it should be")
+            for what, have, want in (("hole", pad.drill, [levels[d][i].drill for d in Density]),
+                                     ("pad", min(pad.w, pad.h), [min(levels[d][i].w, levels[d][i].h) for d in Density])):
+                if not min(want) - TOLERANCE - 1e-6 <= have <= max(want) + TOLERANCE + 1e-6:
+                    notes.append(f"{what} {have:g} mm instead of {min(want):g} to {max(want):g} mm")
         elif fp.pattern.corners:
             for along, name in (("x", "left and right"), ("y", "top and bottom")):
                 side = 1 if (ours.x if along == "x" else ours.y) > 0 else -1
@@ -225,10 +241,11 @@ def compare(text: str, footprints: dict[Density, Footprint]) -> Match:
     if extra:
         lines.append(f"Not in the calculated footprint: {_numbers(extra)}")
     total = len(nominal)
+    rules = fp.pattern.source
     if not lines:
-        return Match(True, f"All {total} pads are within IPC-7351B", [], theirs)
+        return Match(True, f"All {total} pads are within {rules}", [], theirs)
     fine = total - len(bad) - len(missing)
-    return Match(False, f"{fine} of {total} pads are within IPC-7351B", lines, theirs)
+    return Match(False, f"{fine} of {total} pads are within {rules}", lines, theirs)
 
 
 def _note(edge, kind, by) -> str:

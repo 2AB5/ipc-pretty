@@ -73,6 +73,11 @@ TABLE = {
                        (0.10, 0.00, -0.05, 0.10), grid=0.02),
 }
 
+# Through-hole: added to the largest lead for the hole (IPC-2222), and to the hole for the pad (IPC-2221, twice
+# the 0.05 mm ring plus the fabrication allowance). Levels A, B and C.
+HOLES = {Density.MOST: (0.25, 0.70), Density.NOMINAL: (0.20, 0.60), Density.LEAST: (0.15, 0.50)}
+HOLE_COURTYARD = {Density.MOST: 0.50, Density.NOMINAL: 0.25, Density.LEAST: 0.10}
+
 BGA_COURTYARD = {Density.MOST: 2.00, Density.NOMINAL: 1.00, Density.LEAST: 0.50}
 # Land for a collapsing ball, both in mm.
 BALL_LANDS = ((0.75, 0.55), (0.65, 0.50), (0.60, 0.45), (0.55, 0.40), (0.50, 0.40), (0.45, 0.35), (0.40, 0.30),
