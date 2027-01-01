@@ -1,0 +1,26 @@
+{
+    "$schema": "https://go.kicad.org/pcm/schemas/v2",
+    "name": "ipc-pretty",
+    "description": "Footprint wizards: type the datasheet dimensions and get an IPC-7351B footprint with a 3D model",
+    "description_full": "Adds footprint wizards to the Footprint Editor of KiCad 11.\n\nSurface-mount parts follow IPC-7351B: QFN, DFN, SOIC, SSOP, TSSOP, SOT, QFP, PLCC, SOJ, BGA, DPAK, chip parts, diodes, MELF, electrolytic capacitors and crystals. Through-hole parts follow IPC-2222 and IPC-2221: DIP, pin headers, axial, radial, TO-220, TO-92, PGA and mounting holes. There are also beta types for RF boards, which IPC-7351 does not cover.\n\nAll three density levels are supported, and a simple 3D model is stored in the footprint. Turn on the KiCad API in Preferences > Plugins first.\n\nCheck every footprint against the datasheet before you order boards.",
+    "identifier": "com.github.2ab5.ipc-pretty",
+    "type": "plugin",
+    "author": {
+        "name": "2AB5",
+        "contact": {"web": "https://github.com/2AB5"}
+    },
+    "license": "MIT",
+    "resources": {
+        "Homepage": "https://github.com/2AB5/ipc-pretty",
+        "Issues": "https://github.com/2AB5/ipc-pretty/issues"
+    },
+    "tags": ["footprint", "wizard", "ipc-7351"],
+    "versions": [
+        {
+            "version": "VERSION",
+            "status": "testing",
+            "kicad_version": "11.0",
+            "runtime": "ipc"
+        }
+    ]
+}
