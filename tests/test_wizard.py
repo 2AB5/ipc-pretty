@@ -1,5 +1,5 @@
 """The KiCad 11 wizard, run the way KiCad runs it."""
-import base64, json, subprocess, sys, zipfile
+import base64, hashlib, json, subprocess, sys, zipfile
 from pathlib import Path
 
 import pytest
@@ -118,3 +118,19 @@ def test_3d_model_is_inside_the_footprint(family):
 def test_3d_model_can_be_left_out():
     content = generate("soic", model=False)["content"]
     assert "embeddedFiles" not in content and "3DModel" not in json.dumps(content)
+
+
+def test_kicad_package(tmp_path):
+    build_plugin.build(tmp_path)
+    path = tmp_path / "ipc-pretty-pcm.zip"
+    with zipfile.ZipFile(path) as z:
+        names = z.namelist()
+        inside = json.loads(z.read("metadata.json"))
+    assert {"resources/icon.png", "plugins/plugin.json"} <= set(names)
+    assert {n.split("/")[0] for n in names} == {"metadata.json", "plugins", "resources"}
+    assert len(inside["description"]) <= 150
+    assert "download_url" not in inside["versions"][0]
+    entry = json.loads(build_plugin.listing(tmp_path))["versions"][0]
+    assert entry["version"] == inside["versions"][0]["version"] != "VERSION"
+    assert entry["download_size"] == path.stat().st_size
+    assert entry["download_sha256"] == hashlib.sha256(path.read_bytes()).hexdigest()
