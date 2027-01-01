@@ -4,7 +4,8 @@ import pytest
 
 from ipc_pretty import step
 from ipc_pretty.__main__ import main
-from ipc_pretty.forms import FAMILIES, build, defaults
+from ipc_pretty.forms import FAMILIES, NO_MODEL, THROUGH_HOLE, build, defaults
+from ipc_pretty.hole_models import TAIL
 from ipc_pretty.kicad_mod import dumps, save
 from ipc_pretty.model import Round
 
@@ -30,8 +31,10 @@ def corners(solids):
 @pytest.mark.parametrize("height", [0, 0.4, 3])
 @pytest.mark.parametrize("family", FAMILIES)
 def test_solids_are_closed_and_stand_on_the_board(family, height):
-    if family == "melf" and height:
+    if family in ("melf", "axial") and height:
         pytest.skip("the diameter is the height")
+    if family in NO_MODEL:
+        pytest.skip("only holes")
     fp = build(family, {**defaults(family), "height": height})
     solids = fp.solids()
     for s in solids:
@@ -42,7 +45,10 @@ def test_solids_are_closed_and_stand_on_the_board(family, height):
         assert len(set(edges)) == len(edges) and {(b, a) for a, b in edges} == set(edges)
         assert volume(s) > 0
     low, high = corners(solids)[:3], corners(solids)[3:]
-    assert low[2] == pytest.approx(0, abs=1e-9)
+    if family == "sma":  # around the edge of the board
+        assert low[2] < -1.6 and high[2] > 0
+        return
+    assert low[2] == pytest.approx(TAIL if family in (*THROUGH_HOLE, "jack") else 0, abs=1e-9)
     assert high[2] > 0.3 if not height else high[2] == pytest.approx(height)
 
 

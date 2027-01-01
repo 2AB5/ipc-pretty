@@ -11,7 +11,8 @@ from tkinter import filedialog, messagebox, ttk
 from .check import compare
 from .drawing import PackageView
 from .families import MakerPads, Rules
-from .forms import FAMILIES, build, defaults
+from .footprint import Arc
+from .forms import FAMILIES, RF, THROUGH_HOLE, build, defaults
 from .goals import Density
 from .kicad_mod import files, save
 
@@ -48,9 +49,45 @@ TABLE = {
             ("A", "Height", "height")],
     "crystal": [("L", "Body X", "body_x"), ("W", "Body Y", "body_y"), ("a", "Terminal X", "lead_len"),
                 ("b", "Terminal Y", "lead_width"), ("S", "Terminal inset", "setback"), ("A", "Height", "height")],
+    "dip": [("E1", "Body X", "body_x"), ("D", "Body Y", "body_y"), ("b", "Lead width", "lead_width"),
+            ("c", "Lead thickness", "lead_thick"), ("e", "Pitch", "pitch"), ("eA", "Row spacing", "row"),
+            ("A", "Height", "height")],
+    "header": [("b", "Pin width", "lead_width"), ("e", "Pitch", "pitch"), ("e1", "Row spacing", "row"),
+               ("E", "Plastic X", "plastic_x"), ("D", "Plastic Y", "plastic_y"), ("F", "Holes to plastic", "body_out"),
+               ("L", "Pins past the plastic", "pin_out"), ("A", "Height", "height")],
+    "axial": [("L", "Body length", "length"), ("D", "Body diameter", "width"), ("b", "Lead diameter", "lead_width"),
+              ("e", "Hole spacing", "pitch")],
+    "radial": [("D", "Diameter, or body X", "body_x"), ("E", "Body Y", "body_y"), ("b", "Lead diameter", "lead_width"),
+               ("c", "Lead thickness", "lead_t"), ("e", "Lead spacing", "pitch"), ("F", "Lead offset", "offset"),
+               ("A", "Height", "height")],
+    "to": [("E", "Body width", "body_x"), ("A", "Body thickness", "body_y"), ("b", "Lead width", "lead_width"),
+           ("c", "Lead thickness", "lead_thick"), ("e", "Pitch", "pitch"), ("A2", "Leads to the back", "back"),
+           ("F", "Holes to body, lying", "body_out"), ("D", "Length, lying", "body_len"), ("H", "Height", "height")],
+    "tocan": [("D", "Flange diameter", "body_x"), ("b", "Lead diameter", "lead_width"), ("e", "Lead circle", "circle"),
+              ("D1", "Can diameter", "can"), ("j", "Tab width", "tab_width"), ("k", "Tab length", "tab_len"),
+              ("A", "Height", "height")],
+    "pga": [("D", "Body X", "body_x"), ("E", "Body Y", "body_y"), ("b", "Pin diameter", "lead_width"), ("e", "Pitch", "pitch"),
+            ("A", "Height", "height")],
+    "sma": [("W", "Signal pad width", "signal"), ("G", "Ground pads, inside", "inner"), ("D", "Ground pads, outside", "outer"),
+            ("L", "Pad length", "length"), ("F", "Flange width", "body_width"), ("K", "Out of the board", "body_out")],
+    "jack": [("d", "Pin diameter", "lead_width"), ("b", "Leg width, square", "leg"), ("e", "Leg spacing", "spacing"),
+             ("F", "Body width", "body_width"), ("K", "Pin to end, right angle", "body_out"), ("d1", "Pin hole", "pin_hole"),
+             ("b1", "Leg holes", "leg_hole"), ("A", "Height", "height")],
+    "shield": [("X", "Can X, outside", "can_x"), ("Y", "Can Y, outside", "can_y"), ("t", "Wall thickness", "wall"),
+               ("P", "Pad width", "pad"), ("A", "Height", "height")],
+    "fence": [("X", "Area X, or diameter", "area_x"), ("Y", "Area Y", "area_y"), ("L", "Opening left", "left"),
+              ("R", "Opening right", "right")],
+    "hole": [("d", "Hole", "hole"), ("P", "Pad", "pad"), ("K", "Screw head", "head")],
 }
 TAB_FIELDS = ("ep_w", "ep_h", "mask_w", "mask_h", "paste", "vias_x", "vias_y", "via_drill", "via_pitch")
-OPTIONAL = {"can", "setback", "ep_w", "ep_h", "height"}
+OPTIONAL = {"left", "right", "body_width", "pin_hole", "leg_hole", "row", "plastic_x", "plastic_y", "body_out", "pin_out", "lead_t", "offset", "back", "body_len", "tab_width",
+            "tab_len", "pad", "head", "can", "setback", "ep_w", "ep_h", "height"}
+
+
+def optional(family, key) -> bool:
+    return (key in OPTIONAL and (family, key) not in (("dip", "row"), ("shield", "pad"))) or (family, key) == ("axial", "pitch")
+
+
 ROWS = {
     "pins_x": ("Pins: top row, side", "pins_x", "pins_y"), "pins": ("Pins, total", "pins"),
     "prefix": ("Part type", "prefix"), "leads": ("Leads", "leads"), "style": ("Package name", "style"),
@@ -60,11 +97,26 @@ ROWS = {
     "keep_numbers": ("Keep pin numbers", "keep_numbers"), "pin1_top": ("Pin 1 in top row", "pin1_top"),
     "pitch_x": ("Pitch of top rows", "pitch_x"), "tab_number": ("Pad number of the tab", "tab_number"),
     "joined": ("Lead joined to the tab", "joined"), "pitch_y": ("Pitch of the rows", "pitch_y"),
-    "stagger": ("Balls", "stagger"),
+    "stagger": ("Balls", "stagger"), "rows": ("Rows", "rows"), "kind": ("Type", "kind"), "angle": ("Mounting", "angle"),
+    "mount": ("Mounting", "mount"), "shape": ("Body", "shape"), "pin_shape": ("Pin shape", "pin_shape"),
+    "numbers": ("Numbering", "numbers"), "step": ("Degrees between leads", "step"),
+    "tab_angle": ("Degrees from tab to lead 1", "tab_angle"), "tab_hole": ("Tab hole, distance to end", "tab_hole", "tab_hole_at"),
+    "vias": ("Vias around the hole", "vias"), "edge": ("Gap to the board edge", "edge"),
+    "board": ("Board thickness", "board"), "segment": ("Longest pad, gap", "segment", "gap"),
+    "frequency": ("Highest frequency, GHz", "frequency"), "dielectric": ("Permittivity of the board", "dielectric"),
+    "pitch": ("Largest via pitch", "pitch"),
 }
 OWN_ROWS = {("tab", "pins"): ("Lead positions", "pins"), ("tab", "paste"): ("Tab paste, %", "paste"),
-            ("crystal", "pins"): ("Pads", "pins"), ("bga", "pins_x"): ("Columns, rows", "pins_x", "pins_y")}
-WITH_TABLE = ("pins_x", "joined", "stagger", "pins", "prefix", "leads", "style", "density")
+            ("crystal", "pins"): ("Pads", "pins"), ("bga", "pins_x"): ("Columns, rows", "pins_x", "pins_y"),
+            ("pga", "pins_x"): ("Columns, rows", "pins_x", "pins_y"), ("header", "rows"): ("Rows, pins per row", "rows", "pins"),
+            ("to", "stagger"): ("Stagger of every second lead", "stagger"), ("to", "pins"): ("Leads", "pins"),
+            ("tocan", "pins"): ("Leads", "pins"), ("hole", "via_drill"): ("Via drill", "via_drill"),
+            ("hole", "style"): ("Screw size", "style"), ("sma", "vias"): ("Ground vias per side", "vias"),
+            ("sma", "style"): ("Connector name", "style"), ("jack", "style"): ("Connector name", "style"), ("fence", "rows"): ("Rows of vias", "rows"),
+            ("fence", "shape"): ("Area", "shape"), ("fence", "via_drill"): ("Via drill", "via_drill"),
+            ("shield", "style"): ("Part name", "style")}
+WITH_TABLE = ("pins_x", "joined", "stagger", "pins", "prefix", "leads", "style", "density", "rows",
+              "kind", "angle", "mount", "shape", "vias", "segment", "frequency", "dielectric")
 RULES = (("pad_gap", "Pad to pad", "Closer pads give a warning"),
          ("ep_gap", "Pad to exposed pad", "Calculated pads are shortened to keep this gap"),
          ("silk_gap", "Silkscreen to pad", "Copper edge to silkscreen edge"),
@@ -74,13 +126,13 @@ RULES = (("pad_gap", "Pad to pad", "Closer pads give a warning"),
 # Millimetres in one unit, decimals shown, and preview grid steps. Every 0.0001 mm survives a change of unit.
 UNITS = {"mm": (1, 4, (0.1, 0.5, 1, 5, 10, 50)), "mil": (0.0254, 3, (5, 10, 50, 100, 500, 1000)),
          "inch": (25.4, 6, (0.005, 0.01, 0.05, 0.1, 0.5, 1))}
-MAKER = (("length", "Pad length"), ("width", "Pad width, or diameter"), ("gap", "Gap, left to right pads"),
+MAKER = (("hole", "Hole diameter"), ("length", "Pad length"), ("width", "Pad width, or diameter"), ("gap", "Gap, left to right pads"),
          ("gap_y", "Gap, top to bottom pads"), ("ep_w", "Exposed pad X"), ("ep_h", "Exposed pad Y"),
          ("tab_length", "Tab pad length"), ("tab_width", "Tab pad width"))
 
 BACK, GRID = "#001023", "#12304a"
 COLOURS = {"F.Cu": "#c83434", "F.Paste": "#d9a3a3", "F.Mask": "#b46ad0", "F.SilkS": "#f2eda1", "F.Fab": "#8f8f8f",
-           "F.CrtYd": "#ff26e2"}
+           "F.CrtYd": "#ff26e2", "Dwgs.User": "#c2c2c2"}
 GOOD, WARN, BAD = "#1c7c3c", "#b35c00", "#b00020"
 
 
@@ -114,39 +166,51 @@ class Preview(tk.Canvas):
             return
         points = [p for g in fp.graphics for p in g.points] + [q for p in [*fp.pads, *self.other]
                                                                  for q in (p.box[:2], p.box[2:])]
-        half_x, half_y = (max(abs(p[i]) for p in points) for i in (0, 1))
+        cx, cy = fp.center
+        half_x, half_y = (max(abs(p[i] - fp.center[i]) for p in points) for i in (0, 1))
         scale = min(w / (2 * half_x), h / (2 * half_y)) * 0.88
-        ox, oy = w / 2, h / 2
+        ox, oy = w / 2 - cx * scale, h / 2 - cy * scale
         at = lambda x, y: (ox + x * scale, oy + y * scale)
         size, _, steps = UNITS[self.unit]
         shown = next((s for s in steps if s * size * scale >= 18), steps[-1])
         step = shown * size
-        for i in range(-int(half_x * 2 / step), int(half_x * 2 / step) + 1):
+        for i in range(int((cx - half_x * 2) / step), int((cx + half_x * 2) / step) + 1):
             self.create_line(*at(i * step, -1e3), *at(i * step, 1e3), fill=GRID)
-        for i in range(-int(half_y * 3 / step), int(half_y * 3 / step) + 1):
+        for i in range(int((cy - half_y * 3) / step), int((cy + half_y * 3) / step) + 1):
             self.create_line(*at(-1e3, i * step), *at(1e3, i * step), fill=GRID)
         for p in fp.pads:
-            if "F.Cu" in p.layers:
+            if not p.plated:
+                self._pad(p, at, scale, fill="", outline="#c9d3dc", width=2)
+            elif "F.Cu" in p.layers or "*.Mask" in p.layers:
                 self._pad(p, at, scale, fill=COLOURS["F.Cu"], outline="")
         for p in fp.pads:
             if p.layers == ("F.Paste",):
                 self._pad(p, at, scale, fill="", outline=COLOURS["F.Paste"])
             elif p.layers == ("F.Mask",):
                 self._pad(p, at, scale, fill="", outline=COLOURS["F.Mask"], dash=(4, 3))
-            elif p.drill:
-                for size, colour in ((p.w, "#c9a227"), (p.drill, BACK)):
+            elif p.drill and p.plated:
+                for size, colour in ((0 if "*.Mask" in p.layers else p.w, "#c9a227"), (p.drill, BACK)):
                     self.create_oval(*at(p.x - size / 2, p.y - size / 2), *at(p.x + size / 2, p.y + size / 2),
                                      fill=colour, outline="")
         for g in fp.graphics:
             points = [v for x, y in g.points for v in at(x, y)]
             colour, width = COLOURS[g.layer], max(1, g.width * scale)
+            if isinstance(g, Arc):
+                style = dict(outline=colour, width=width)
+                frame = *at(g.x - g.r, g.y - g.r), *at(g.x + g.r, g.y + g.r)
+                if g.full:
+                    self.create_oval(*frame, fill=colour if g.filled else "", **style)
+                else:
+                    self.create_arc(*frame, start=-g.start, extent=g.start - g.end, style="arc", **style)
+                continue
             if len(g.points) == 2:
                 self.create_line(*points, fill=colour, width=width, capstyle="round")
             else:
                 self.create_polygon(*points, fill=colour if g.filled else "", outline=colour, width=width)
         for p in fp.pads:
-            if p.number and "F.Cu" in p.layers:
-                size = int(min(p.h * scale * 0.7, p.w * scale * 0.9 / len(p.number), 22))
+            if p.number and ("F.Cu" in p.layers or "*.Mask" in p.layers):
+                wide, high = (p.drill, p.drill) if p.drill else (p.w, p.h)
+                size = int(min(high * scale * 0.7, wide * scale * 0.9 / len(p.number), 22))
                 if size >= 7:
                     self.create_text(*at(p.x, p.y), text=p.number, fill="white", font=("TkDefaultFont", -size))
         for p in self.other:
@@ -236,7 +300,7 @@ class App(ttk.Frame):
         self.rowconfigure(0, weight=1)
         side = ttk.Frame(self)
         side.grid(row=0, column=0, sticky="ns", padx=(0, 10))
-        self.titles = {title[9:]: family for family, (title, _) in FAMILIES.items()}
+        self.titles = {re.sub(r"^IPC-\d+ ", "", title): family for family, (title, _) in FAMILIES.items()}
         self.choice = tk.StringVar(value=next(iter(self.titles)))
         top = ttk.Frame(side)
         top.pack(fill="x")
@@ -306,7 +370,7 @@ class App(ttk.Frame):
     def _pads_tab(self, tab):
         tab.columnconfigure(0, weight=1)
         self.use_maker = tk.BooleanVar(value=False)
-        for row, (value, text) in enumerate(((False, "Calculate the pads with IPC-7351B"),
+        for row, (value, text) in enumerate(((False, "Calculate the pads with the IPC rules"),
                                              (True, "Use the pads recommended in the datasheet"))):
             ttk.Radiobutton(tab, text=text, variable=self.use_maker, value=value, command=self.switch_pads).grid(
                 row=row, column=0, columnspan=3, sticky="w", pady=2)
@@ -318,9 +382,9 @@ class App(ttk.Frame):
             entry.grid(row=row, column=1, pady=1)
             var.trace_add("write", lambda *_: self.later())
         ttk.Label(tab, text="Pads in this footprint", font=("TkDefaultFont", 10, "bold")).grid(
-            row=10, column=0, columnspan=3, sticky="w", pady=(18, 4))
+            row=11, column=0, columnspan=3, sticky="w", pady=(18, 4))
         self.sizes = ttk.Frame(tab)
-        self.sizes.grid(row=11, column=0, columnspan=3, sticky="ew")
+        self.sizes.grid(row=12, column=0, columnspan=3, sticky="ew")
         self.sizes.columnconfigure(0, weight=1)
 
     def _rules_tab(self, tab):
@@ -347,13 +411,14 @@ class App(ttk.Frame):
         if self.use_maker.get() and not self.maker["width"].get() and self.footprint:
             p = self.footprint.pattern
             land = p.x or p.y
-            start = {"length": land.length, "width": land.X, "gap": land.G} if land else {"width": p.ball}
+            start = {"length": land.length, "width": land.X, "gap": land.G} if land else {"width": p.ball, "hole": p.hole}
             if p.tab:
                 start.update(gap=(p.x.G + p.tab.G) / 2, tab_length=p.tab.length, tab_width=p.tab.X)
             if p.x and p.y:
                 start["gap_y"] = p.y.G
             for key, value in start.items():
-                self.maker[key].set(self.text(value))
+                if value:
+                    self.maker[key].set(self.text(value))
         self.show_maker()
         self.refresh()
 
@@ -362,8 +427,10 @@ class App(ttk.Frame):
             entry.state(["!disabled" if self.use_maker.get() and key in self.maker_rows() else "disabled"])
 
     def maker_rows(self) -> set:
-        if self.family == "bga":
-            return {"width"}
+        if self.family in ("bga", "hole", *RF):
+            return {"width"} if self.family == "bga" else set()
+        if self.family in THROUGH_HOLE:
+            return {"hole", "width"}
         rows = {"length", "width", "gap"}
         if self.family == "tab":
             return rows | {"tab_length", "tab_width"}
@@ -377,6 +444,27 @@ class App(ttk.Frame):
         if not self.footprint:
             return
         p = self.footprint.pattern
+        if self.family == "jack":
+            pin, leg = self.footprint.pads[:2]
+            lines = [(self.shown_unit, "Pin", "Legs"), ("Hole diameter", self.text(pin.drill), self.text(leg.drill)),
+                     ("Pad", self.text(pin.w), self.text(leg.w))]
+            for row, line in enumerate(lines):
+                for column, text in enumerate(line):
+                    ttk.Label(self.sizes, text=text, style="TLabel" if row else "Optional.TLabel").grid(
+                        row=row, column=column, sticky="w", padx=(16 * column, 0))
+            return
+        if self.family in RF:
+            ttk.Label(self.sizes, text="These pads come from the sizes you typed.").grid(row=0, column=0, sticky="w")
+            return
+        if p.hole:
+            q = self.footprint.pads[0]
+            pad = self.text(q.w) + ("" if q.w == q.h else f" x {self.text(q.h)}")
+            lines = [(f"Hole diameter, {self.shown_unit}", self.text(p.hole))]
+            lines += [(f"Pad, {self.shown_unit}", pad)] if q.plated else []
+            for row, line in enumerate(lines):
+                for column, text in enumerate(line):
+                    ttk.Label(self.sizes, text=text).grid(row=row, column=column, sticky="w", padx=(16 * column, 0))
+            return
         if p.ball:
             for column, text in enumerate((f"Pad diameter, {self.shown_unit}", self.text(p.ball))):
                 ttk.Label(self.sizes, text=text).grid(row=0, column=column, sticky="w", padx=(16 * column, 0))
@@ -403,7 +491,12 @@ class App(ttk.Frame):
         return value if self.shown_unit == "mm" else round(value * UNITS[self.shown_unit][0], 4)
 
     def in_unit(self, message) -> str:
-        return re.sub(r"([\d.]+) mm\b", lambda m: f"{self.text(float(m[1]))} {self.shown_unit}", message)
+        """Change the sizes in a message, also pairs such as 1.2 x 0.8 mm and 0.9 to 1.1 mm."""
+        if self.shown_unit == "mm":
+            return message
+        size = r"\d+(?:\.\d+)?"
+        return re.sub(rf"({size}(?:(?: x |x| to ){size})*) mm\b", lambda m: re.sub(
+            size, lambda n: self.text(float(n[0])), m[1]) + f" {self.shown_unit}", message)
 
     def switch_unit(self):
         lengths = [var for dim in self.ranges.values() for var in dim.vars.values()]
@@ -444,7 +537,7 @@ class App(ttk.Frame):
         self.ranges, symbols, row = {}, {}, 0
         for row, (symbol, label, key) in enumerate(TABLE[family], 1):
             symbols[key] = symbol
-            style = "Optional.TLabel" if key in OPTIONAL else "TLabel"
+            style = "Optional.TLabel" if optional(family, key) else "TLabel"
             ttk.Label(self.table, text=symbol, style=style, font=("TkDefaultFont", 10, "bold"), width=3).grid(
                 row=row, column=0, sticky="w")
             ttk.Label(self.table, text=label, style=style).grid(row=row, column=1, sticky="w")
@@ -494,7 +587,7 @@ class App(ttk.Frame):
         self.show_maker()
 
     def clear(self):
-        wanted = [k for _, _, k in TABLE[self.family] if k not in OPTIONAL] + ["pins", "pins_x", "pins_y"]
+        wanted = [k for _, _, k in TABLE[self.family] if not optional(self.family, k)] + ["pins", "pins_x", "pins_y"]
         blank = {k: None for key in wanted for k in (key, key + "_min", key + "_max") if k in self.kinds}
         self.load(self.family, {**blank, **{k: 0 for k in ("ep_w", "ep_h") if k in self.kinds}})
         self.hint.configure(text="Type the dimensions from the datasheet. The drawing shows what each letter means.")
@@ -656,21 +749,22 @@ class App(ttk.Frame):
     def show_drawing(self):
         """Draw the typed sizes, or the example's where a field is empty."""
         sizes, example = {}, defaults(self.family)
-        for key in [k for _, _, k in TABLE[self.family]] + ["pins", "pins_x", "pins_y", "joined"]:
+        numbers = [k for k, p in self.kinds.items() if p["kind"] in ("DISTANCE", "REAL", "INTEGER")]
+        for key in dict.fromkeys([k for _, _, k in TABLE[self.family]] + numbers):
             low, high = example.get(key + "_min"), example.get(key + "_max")
             if key in self.kinds or low is not None:
                 sizes[key] = example[key] if key in self.kinds else (low + high) / 2
                 try:
-                    read = number if key.startswith(("pins", "joined")) else self.mm
+                    read = self.mm if key not in self.kinds or self.kinds[key]["kind"] == "DISTANCE" else number
                     sizes[key] = read(self.vars[key if key in self.kinds else key + "_nom"].get())
                 except ValueError:
                     pass
         for key, body in (("ep_w", "body_x"), ("ep_h", "body_y")):
             if key in sizes:
                 sizes[key] = (sizes[key] or sizes[body] / 2) if self.has_tab.get() else 0
-        if self.family == "bga":
-            sizes["stagger"] = next(i for i, label in self.kinds["stagger"]["limits"]["choices"]
-                                    if label == self.vars["stagger"].get())
+        for key, p in self.kinds.items():
+            if p["kind"] == "ENUM":
+                sizes[key] = next(i for i, label in p["limits"]["choices"] if label == self.vars[key].get())
         kind = self.vars["prefix"].get() if "prefix" in self.vars else ""
         self.drawing.show(self.family, sizes, {"Diode": "K", "LED": "K", "Tantalum capacitor": "+",
                                               "Electrolytic capacitor": "+"}.get(kind, ""))
@@ -686,7 +780,7 @@ class App(ttk.Frame):
             return
         try:
             footprints = [self.footprint]
-            if self.all_levels.get():
+            if self.all_levels.get() and "density" in self.kinds:
                 name = self.values()["name"].strip()
                 footprints = [self.make(density=level, name=name and name + end)
                               for level, end in (("N", ""), ("M", "_M"), ("L", "_L"))]
@@ -703,7 +797,7 @@ class App(ttk.Frame):
         what = paths[0] if len(paths) == 1 else f"{len(paths)} footprints in {folder}"
         self.hint.configure(text=f"Saved {what}" + (
             ". Type the height for an exact 3D model; this one has a typical height"
-            if model and not self.values().get("height", 1) else ""))
+            if model and footprints[0].solids and not self.values().get("height", 1) else ""))
 
 
 def main() -> int:

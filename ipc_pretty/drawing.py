@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import tkinter as tk
 
+from . import hole_drawing
+
 INK, BODY, LEAD, ACCENT = "#33475b", "#e9edf1", "#b9c3cc", "#d35400"
 MOST_PINS = 6
 
@@ -38,6 +40,9 @@ class PackageView(tk.Canvas):
         self.delete("all")
         w, h, v = self.winfo_width(), self.winfo_height(), self.sizes
         if not self.family or w < 150 or h < 150:
+            return
+        if self.family in hole_drawing.DRAW:
+            hole_drawing.draw(self, self.family, v)
             return
         body_x, body_y = (v["length"], v["width"]) if self.family in ("chip", "melf") else (v["body_x"], v["body_y"])
         span_x, span_y = max(v.get("span_x", 0), body_x), max(v.get("span_y", 0), body_y)

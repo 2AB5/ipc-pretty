@@ -1,22 +1,9 @@
 """The window, without a person: needs Tk and a display (CI uses xvfb-run)."""
-import os
-import sys
-
 import pytest
 
 tk = pytest.importorskip("tkinter")
 from ipc_pretty import gui  # noqa: E402
 from ipc_pretty.forms import FAMILIES  # noqa: E402
-
-
-@pytest.fixture(scope="module")
-def root():
-    """One for all tests: on Windows, Tk sometimes fails to start again."""
-    if sys.platform.startswith("linux") and not os.environ.get("DISPLAY"):
-        pytest.skip("no display")
-    root = tk.Tk()
-    yield root
-    root.destroy()
 
 
 @pytest.fixture
@@ -69,13 +56,21 @@ def test_clear_leaves_no_example_value(app):
     assert app.drawing.find_all()
 
 
+OTHER_FORMS = {"header": {"angle": "angled"}, "radial": {"shape": "rect", "offset": 1, "lead_t": 0.5},
+               "to": {"mount": "horizontal"}, "fence": {"right": 1},
+               "jack": {"angle": "angled", "pin_hole": 1.5, "leg_hole": 1.7}}
+
+
 @pytest.mark.parametrize("family", FAMILIES)
 def test_drawing_shows_every_letter_and_picks_its_field(app, family):
-    app.load(family)
-    app.update()
-    drawn = {app.drawing.itemcget(i, "text") for i in app.drawing.find_all() if app.drawing.type(i) == "text"}
+    drawn = set()
+    for values in ({}, OTHER_FORMS.get(family, {})):
+        app.load(family, values)
+        app.update()
+        drawn |= {app.drawing.itemcget(i, "text") for i in app.drawing.find_all() if app.drawing.type(i) == "text"}
     ep = {"D2", "E2"} if not app.vars.get("ep_w") or app.vars["ep_w"].get() == "0" else set()
-    assert {s for s, _, _ in gui.TABLE[family]} - {"A", "S"} - ep <= drawn
+    never = {"S", "H" if family == "to" else "A"} | ({"c"} if family == "radial" else set())
+    assert {s for s, _, _ in gui.TABLE[family]} - never - ep <= drawn
     for _, _, key in gui.TABLE[family]:
         app.pick(key)
 

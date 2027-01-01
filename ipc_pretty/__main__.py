@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from pathlib import Path
 
@@ -10,6 +11,7 @@ from .dims import Dim
 from .footprint import (CHIP_KINDS, MOLDED_KINDS, PASTE_COVERAGE, VIA_DRILL, Vias, bga, can_part, chip_part, crystal,
                         melf_part, molded_part, qfn, qfp,
                         plcc, soic, soj, tab_part)
+from .forms import FAMILIES, FROM_FORM, build
 from .goals import Density
 from .kicad_mod import save
 
@@ -177,10 +179,44 @@ def _parser() -> argparse.ArgumentParser:
     q.add_argument("--terminal-y", type=dim, required=True, help="terminal size, top to bottom")
     q.add_argument("--setback", type=dim, help="body edges to the terminals")
     q.add_argument("--total-pins", type=int, choices=(2, 4), default=4, help="default: %(default)s")
+    for family in FROM_FORM:
+        title, fields = FAMILIES[family]
+        q = sub.add_parser(family, parents=[common], description=DIMS, help=re.sub(r"^IPC-\d+ ", "", title))
+        for p in fields:
+            key, limits = p["key"], p["limits"]
+            if key in ("name", "density", "height") or key.endswith("_max"):
+                continue
+            flag, tip = "--" + key.replace("_min", "").replace("_", "-"), p["tip"].replace("%", "%%")
+            if key.endswith("_min"):
+                q.add_argument(flag, type=dim, required=True, help=tip.rsplit(",", 1)[0])
+            elif p["kind"] == "BOOL":
+                q.add_argument(flag, action=argparse.BooleanOptionalAction, default=p["default"], help=tip)
+            elif p["kind"] == "ENUM":
+                names = [name for name, _ in limits["choices"]]
+                q.add_argument(flag, choices=names, default=names[p["default"]], help=f"{tip or p['name']} (default: %(default)s)")
+            else:
+                kind = {"INTEGER": int, "STRING": str}.get(p["kind"], float)
+                q.add_argument(flag, type=kind, default=p["default"], help=f"{tip or p['name']} (default: %(default)r)")
     return parser
 
 
+def _from_form(a):
+    v = dict(density=a.density, height=a.height or 0, name=a.name or "")
+    for p in FAMILIES[a.family][1]:
+        key, limits = p["key"], p["limits"]
+        if key.endswith("_min"):
+            size = getattr(a, key[:-4])
+            v.update({key: size.min, key[:-4] + "_max": size.max, key[:-4] + "_nom": size.nom})
+        elif key not in v and not key.endswith("_max"):
+            v[key] = getattr(a, key)
+            if p["kind"] in ("DISTANCE", "REAL", "INTEGER") and not limits.get("min", 0) <= v[key] <= limits.get("max", 1e9):
+                raise ValueError(f"{p['name']} must be between {limits.get('min', 0):g} and {limits['max']:g}")
+    return build(a.family, v)
+
+
 def _make(a):
+    if a.family in FROM_FORM:
+        return _from_form(a)
     out = dict(height=a.height, density=Density(a.density), name=a.name)
     if a.family == "chip":
         return chip_part(a.length, a.width, terminal=a.terminal, prefix=a.prefix, **out)
