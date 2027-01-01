@@ -106,7 +106,7 @@ def test_zstd_frame(size):
     assert unpack(wizard.zstd_frame(data[:size])) == data[:size]
 
 
-@pytest.mark.parametrize("family", FAMILIES)
+@pytest.mark.parametrize("family", [f for f in FAMILIES if f not in wizard.NO_MODEL])
 def test_3d_model_is_inside_the_footprint(family):
     content = generate(family)["content"]
     fp = wizard.build(family, wizard.read_values(family, None))

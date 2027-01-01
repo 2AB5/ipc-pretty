@@ -88,6 +88,90 @@
             "name": "IPC-7351 Crystal / oscillator",
             "description": "Ceramic crystals and oscillators with four or two pads",
             "entrypoint": "crystal.py"
+        },
+        {
+            "identifier": "dip",
+            "scopes": ["footprint_wizard"],
+            "name": "IPC-2222 DIP / SIP / socket",
+            "description": "DIP, SIP, sockets and oscillator cans",
+            "entrypoint": "dip.py"
+        },
+        {
+            "identifier": "header",
+            "scopes": ["footprint_wizard"],
+            "name": "IPC-2222 Pin header / socket",
+            "description": "Pin headers, sockets and shrouded headers, vertical or right-angle",
+            "entrypoint": "header.py"
+        },
+        {
+            "identifier": "axial",
+            "scopes": ["footprint_wizard"],
+            "name": "IPC-2222 Axial",
+            "description": "Axial resistors, diodes, capacitors and inductors",
+            "entrypoint": "axial.py"
+        },
+        {
+            "identifier": "radial",
+            "scopes": ["footprint_wizard"],
+            "name": "IPC-2222 Radial / LED / HC-49",
+            "description": "Radial capacitors, LEDs, inductors, varistors and crystals",
+            "entrypoint": "radial.py"
+        },
+        {
+            "identifier": "to",
+            "scopes": ["footprint_wizard"],
+            "name": "IPC-2222 TO-220 / TO-247 / TO-92",
+            "description": "TO-220, TO-247, TO-126 and TO-92",
+            "entrypoint": "to.py"
+        },
+        {
+            "identifier": "tocan",
+            "scopes": ["footprint_wizard"],
+            "name": "IPC-2222 Round metal TO",
+            "description": "TO-5, TO-18, TO-39 and other round metal packages",
+            "entrypoint": "tocan.py"
+        },
+        {
+            "identifier": "pga",
+            "scopes": ["footprint_wizard"],
+            "name": "IPC-2222 PGA",
+            "description": "Pin grid arrays",
+            "entrypoint": "pga.py"
+        },
+        {
+            "identifier": "hole",
+            "scopes": ["footprint_wizard"],
+            "name": "IPC-2222 Mounting hole",
+            "description": "Holes for screws, bare or plated",
+            "entrypoint": "hole.py"
+        },
+        {
+            "identifier": "sma",
+            "scopes": ["footprint_wizard"],
+            "name": "RF beta: SMA edge connector",
+            "description": "Beta: coaxial connectors on the edge of the board",
+            "entrypoint": "sma.py"
+        },
+        {
+            "identifier": "jack",
+            "scopes": ["footprint_wizard"],
+            "name": "RF beta: SMA through-hole",
+            "description": "Beta: coaxial connectors with a pin and four legs",
+            "entrypoint": "jack.py"
+        },
+        {
+            "identifier": "shield",
+            "scopes": ["footprint_wizard"],
+            "name": "RF beta: Shield can frame",
+            "description": "Beta: frame of pads for a shield can",
+            "entrypoint": "shield.py"
+        },
+        {
+            "identifier": "fence",
+            "scopes": ["footprint_wizard"],
+            "name": "RF beta: Ground via fence",
+            "description": "Beta: ground vias around an area, spaced for a frequency",
+            "entrypoint": "fence.py"
         }
     ]
 }

@@ -19,7 +19,8 @@ HERE = Path(__file__).resolve().parent
 # Installed, ipc_pretty sits next to this file; in the repository it is one level up.
 sys.path.insert(0, str(HERE if (HERE / "ipc_pretty").is_dir() else HERE.parent))
 from ipc_pretty import step  # noqa: E402
-from ipc_pretty.forms import FAMILIES, build, param  # noqa: E402
+from ipc_pretty.footprint import Arc  # noqa: E402
+from ipc_pretty.forms import FAMILIES, NO_MODEL, build, param  # noqa: E402
 
 NM = 1_000_000
 TYPE_URL = "type.googleapis.com/kiapi.board.types."
@@ -32,7 +33,7 @@ def nm(mm: float) -> int:
 
 
 def parameters(family: str) -> list[dict]:
-    return [*FAMILIES[family][1], MODEL]
+    return [*FAMILIES[family][1], *([] if family in NO_MODEL else [MODEL])]
 
 
 def wizard_info(family: str, identifier: str) -> dict:
@@ -48,7 +49,8 @@ def wizard_info(family: str, identifier: str) -> dict:
         out.append({"identifier": p["key"], "name": p["name"], "description": p["tip"],
                     "category": "WPC_" + p["category"], "type": "WPDT_" + p["kind"], p["slot"]: value})
     return {"meta": {"identifier": identifier, "name": title,
-                     "description": "Pads from datasheet dimensions, by IPC-7351B",
+                     "description": f"Pads from datasheet dimensions, by {title.split()[0]}" if "IPC" in title else
+                     "IPC-7351 has no rules for this part. Check it against the maker's layout.",
                      "typesGenerated": ["WCT_FOOTPRINT"]},
             "parameters": out}
 
@@ -84,8 +86,9 @@ def layer_name(layer: str) -> str:
 
 
 def layer_names(layers) -> list[str]:
-    if layers == ("*.Cu",):
-        return ["BL_F_Cu", *(f"BL_In{i}_Cu" for i in range(1, 31)), "BL_B_Cu"]
+    if layers[0] == "*.Cu":
+        mask = ["BL_F_Mask", "BL_B_Mask"] if "*.Mask" in layers else []
+        return ["BL_F_Cu", *(f"BL_In{i}_Cu" for i in range(1, 31)), "BL_B_Cu", *mask]
     return [layer_name(n) for n in layers]
 
 
@@ -94,21 +97,24 @@ def pad_message(p) -> dict:
     # KiCad keeps the shape of a normal pad stack on F.Cu, also for pads with only paste or mask.
     shape = {"layer": "BL_F_Cu", "shape": "PSS_ROUNDRECT" if ratio else "PSS_RECTANGLE", "size": xy(p.w, p.h),
              "cornerRoundingRatio": ratio}
-    if ratio >= 0.5 and p.w == p.h:
-        shape.update(shape="PSS_CIRCLE", cornerRoundingRatio=0)
+    if ratio >= 0.5 and (p.drill or p.w == p.h):
+        shape.update(shape="PSS_CIRCLE" if p.w == p.h else "PSS_OVAL", cornerRoundingRatio=0)
     stack = {"type": "PST_NORMAL", "layers": layer_names(p.layers), "copperLayers": [shape]}
     if p.drill:
-        shape.update(shape="PSS_CIRCLE", cornerRoundingRatio=0)
         stack["drill"] = {"startLayer": "BL_F_Cu", "endLayer": "BL_B_Cu", "diameter": xy(p.drill, p.drill),
                           "shape": "DS_CIRCLE"}
-    return {"@type": TYPE_URL + "Pad", "id": kiid(), "number": p.number, "type": "PT_PTH" if p.drill else "PT_SMD",
+    return {"@type": TYPE_URL + "Pad", "id": kiid(), "number": p.number, "type": "PT_SMD" if not p.drill else "PT_PTH" if p.plated else "PT_NPTH",
             "position": xy(p.x, p.y), "padStack": stack}
 
 
 def graphic_message(g) -> dict:
     shape = {"attributes": {"stroke": {"width": {"valueNm": nm(g.width)}, "style": "SLS_SOLID"},
                             "fill": {"fillType": "GFT_FILLED" if g.filled else "GFT_UNFILLED"}}}
-    if len(g.points) == 2:
+    if isinstance(g, Arc) and g.full:
+        shape["circle"] = {"center": xy(g.x, g.y), "radiusPoint": xy(*g.at(0))}
+    elif isinstance(g, Arc):
+        shape["arc"] = {"start": xy(*g.at(g.start)), "mid": xy(*g.at((g.start + g.end) / 2)), "end": xy(*g.at(g.end))}
+    elif len(g.points) == 2:
         shape["segment"] = {"start": xy(*g.points[0]), "end": xy(*g.points[1])}
     else:
         nodes = [{"point": xy(*pt)} for pt in g.points]
@@ -117,7 +123,7 @@ def graphic_message(g) -> dict:
 
 
 def text_message(t) -> dict:
-    return {"id": kiid(), "layer": layer_name(t.layer), "text": {"position": xy(0, t.y), "text": t.text, "attributes": {
+    return {"id": kiid(), "layer": layer_name(t.layer), "text": {"position": xy(t.x, t.y), "text": t.text, "attributes": {
         "horizontalAlignment": "HA_CENTER", "verticalAlignment": "VA_CENTER", "visible": True, "keepUpright": True,
         "size": xy(t.size, t.size), "strokeWidth": {"valueNm": nm(t.thickness)}}}}
 
@@ -155,12 +161,14 @@ def footprint_message(fp, model: bool = False) -> dict:
     items = [*map(graphic_message, fp.graphics), *map(pad_message, fp.pads),
              {"@type": TYPE_URL + "BoardText", **text_message(inner)}]
     attributes = {"description": fp.description + ("." + notes if notes else ""), "keywords": fp.tags,
-                  "mountingStyle": "FMS_SMD"}
+                  "mountingStyle": {"smd": "FMS_SMD", "through_hole": "FMS_THROUGH_HOLE"}.get(fp.mount, "FMS_UNSPECIFIED")}
+    if not fp.mount:  # holes and vias are no parts to buy or place
+        attributes |= {"excludeFromPositionFiles": True, "excludeFromBillOfMaterials": True}
     out = {"@type": TYPE_URL + "FootprintInstance", "id": kiid(), "layer": "BL_F_Cu", "attributes": attributes,
            "definition": {"id": {"entryName": fp.name}, "attributes": attributes, "items": items},
            "referenceField": {"name": "Reference", "visible": True, "text": text_message(reference)},
            "valueField": {"name": "Value", "visible": True, "text": text_message(value)}}
-    if model:
+    if model and fp.solids:
         add_model(out, fp)
     return out
 
@@ -168,7 +176,7 @@ def footprint_message(fp, model: bool = False) -> dict:
 def generate(family: str, text: str | None) -> dict:
     try:
         values = read_values(family, text)
-        return {"status": "WGS_OK", "content": footprint_message(build(family, values), values["model"])}
+        return {"status": "WGS_OK", "content": footprint_message(build(family, values), values.get("model", False))}
     except ValueError as e:
         return {"status": "WGS_ERROR", "errorMessage": str(e)[:1].upper() + str(e)[1:]}
 
