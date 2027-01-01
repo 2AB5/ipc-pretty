@@ -48,6 +48,48 @@
   leave it out.
 - M and L footprints get `_M` or `_L` on the name.
 
+## Through-hole parts
+
+IPC-7351B covers surface mount only, so these use the usual IPC-2222 and IPC-2221 rules, in mm:
+
+| | Hole | Pad | Courtyard |
+|---|---|---|---|
+| M, most | lead + 0.25 | hole + 0.70 | 0.50 |
+| N, nominal | lead + 0.20 | hole + 0.60 | 0.25 |
+| L, least | lead + 0.15 | hole + 0.50 | 0.10 |
+
+- The lead is the largest one: its diameter, or the diagonal of a square or flat lead. The hole is the finished size,
+  rounded up to 0.05 mm.
+- Pads get smaller when the pitch is tight, to keep 0.15 mm between them. Under 0.15 mm of copper around the hole you
+  get a warning. KiCad's default clearance is 0.20 mm, so 1.27 mm headers and TO-92 can show up in its rule check.
+- Pin 1 is at the origin and has a square pad, as in KiCad's library.
+- Axial parts: with no hole spacing given, the leads run straight for 0.8 mm or one lead diameter, whichever is larger, then bend with a
+  radius of 1 to 2 diameters, and the spacing goes up to the next 2.54 mm step.
+- Mounting holes and via fences are left out of the parts list and the placement file, and have no 3D model.
+
+`python tools/compare_holes.py <kicad footprints folder>` compares 4 TI layouts and 25 parts of KiCad's library with
+ours; the output is in `results/through_hole.txt`. Every hole is in the same place. TI's holes are all between L and M. KiCad's
+are often smaller than these rules, for example 1.00 mm for a 0.64 mm square pin where we get 1.10 to 1.20 mm. Two of KiCad's
+parts, SIP-8 and the DIP-14 oscillator, are drawn turned.
+
+105 variants on one board were read back in 8.0.9, 9.0.9 and 10.0.9: all 726 pads and holes are where they should be.
+The drill files, also from 11.0.0-rc1, agree with them in mm and in inch. One of each type was also saved from the KiCad 11
+wizard and is the same as the file this tool writes.
+
+## RF types, beta
+
+IPC-7351 covers surface-mount lands of packages and has no rules for these. The pads come from the sizes you type,
+and each type shows a warning. No board has been built with them yet.
+
+- SMA edge connector: the sizes are typed in from the maker's layout. The signal pad is not matched to 50 ohm; that depends
+  on your board stack.
+- SMA through-hole: a pin and four legs. The holes and pads follow the through-hole rules above, or use the maker's holes.
+  The rules give 1.50 to 1.60 mm for the pin and 1.70 to 1.80 mm for the legs; Würth asks for 1.50 and 1.70 mm. TE's
+  CONSMA002 asks for 1.40 and 1.50 mm, which is tighter, so type those in.
+- Shield can frame: pad sizes come from the can maker. Corners and gaps are plain segments.
+- Ground via fence: vias are at most 1/20 of a wavelength apart in the board material, a common rule of thumb. It is
+  not a simulation.
+
 ## Density levels
 
 M, N and L (levels A, B and C in IPC-7351B) set how far a pad reaches past the lead, and the courtyard. For
@@ -131,5 +173,6 @@ draws pads about 0.45 mm longer at each end, so follow the datasheet if you need
 
 ## Not covered yet
 
-SOT-specific rules, non-collapsing balls.
+SOT-specific rules, non-collapsing balls, slotted holes, axial parts standing on end, TO-220 lying with the tab up,
+capacitors with extra terminals against vibration.
 KiCad's library is nominal density, so M and L are checked by hand calculation and, for tantalum, with KEMET.

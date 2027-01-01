@@ -1,6 +1,6 @@
 # ipc-pretty
 
-Makes KiCad footprints from datasheet dimensions, using the IPC-7351B equations.
+Makes KiCad footprints from datasheet dimensions, using the IPC-7351B equations for surface-mount parts and the IPC-2222 and IPC-2221 rules for through-hole parts.
 
 ![The ipc-pretty window](docs/window.png)
 
@@ -11,6 +11,8 @@ Supports:
 - chip parts, LEDs, diodes (SMA, SMB, SOD-123, SOD-123F) and MELF
 - tantalum and aluminum electrolytic capacitors
 - crystals and oscillators
+- through-hole: DIP, SIP, pin headers and sockets, axial and radial parts, TO-220, TO-247, TO-92, round metal TO, PGA and mounting holes
+- RF, beta: SMA connectors (edge and through-hole), shield can frames and ground via fences. IPC-7351 has no rules for these, so check them against the maker's drawing.
 
 The footprints work in KiCad 8, 9, 10 and 11.
 
@@ -27,7 +29,7 @@ Keep **Save a 3D model too** ticked to get a simple STEP model with the same dim
 
 ## Density levels
 
-IPC-7351B has three pad sizes. Choose one under **Density**, or tick the box to save all three.
+There are three pad sizes. Choose one under **Density**, or tick the box to save all three.
 
 | | Pads | Use it for |
 |---|---|---|
@@ -38,7 +40,7 @@ IPC-7351B has three pad sizes. Choose one under **Density**, or tick the box to 
 ## Check a footprint
 
 Got a footprint from somewhere else? Type the package dimensions, press **Check a footprint...** and pick its `.kicad_mod` file.
-It is drawn over the calculated pads, and the pads outside IPC-7351B are listed.
+It is drawn over the calculated pads, and the pads outside the Least to Most range are listed.
 
 ## Command line
 
@@ -55,7 +57,7 @@ Tested on 11.0.0-rc1 on Linux only.
 
 ## Accuracy
 
-The pads were compared with KiCad's own library and with drawings from TI, ADI, MACOM, KEMET, Vishay, Panasonic and Diodes Inc.. See [docs/NOTES.md](docs/NOTES.md).
+The pads were compared with KiCad's own library and with drawings from TI, ADI, MACOM, KEMET, Vishay, Panasonic and Diodes Inc. See [docs/NOTES.md](docs/NOTES.md).
 Check every footprint against the datasheet before you order boards.
 
 ## Licence
