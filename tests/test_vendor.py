@@ -13,7 +13,7 @@ ROWS = [pytest.param(*r, id=r[1].split()[0]) for r in rows()]
 def test_pad_reaches_past_the_largest_part(maker, drawing, inputs, ref, fits):
     if "setback" in inputs:
         pytest.skip("these terminals end inside the body")
-    span = inputs.get("span") or inputs.get("span_x") or inputs["body_x"]
+    span = inputs.get("span") or inputs.get("span_x") or inputs.get("length") or inputs["body_x"]
     for fp in fits.values():
         assert fp.pattern.x.Z > span.max
 
@@ -25,7 +25,7 @@ def test_ti_gullwing_toe_and_width_agree(maker, drawing, inputs, ref, fits):
     assert pad.Z == pytest.approx(ref[0], abs=.051) and pad.X == pytest.approx(ref[2], abs=.051)
 
 
-@pytest.mark.parametrize("maker,drawing,inputs,ref,fits", [r for r in ROWS if not {"span", "span_x", "setback"} & r.values[2].keys()])
+@pytest.mark.parametrize("maker,drawing,inputs,ref,fits", [r for r in ROWS if not {"span", "span_x", "setback", "length"} & r.values[2].keys()])
 def test_nolead_width_agrees_and_least_is_closest(maker, drawing, inputs, ref, fits):
     assert fits[Density.NOMINAL].pattern.x.X == pytest.approx(ref[2], abs=.051)
     assert min(fits, key=lambda d: abs(fits[d].pattern.x.Z - ref[0])) is Density.LEAST

@@ -88,5 +88,18 @@ CP_EIA-3216-18_Kemet-A                           different           0.145
 CP_EIA-3528-21_Kemet-B                           different           0.145
 CP_EIA-6032-28_Kemet-C                           different           0.160
 CP_EIA-7343-31_Kemet-D                           different           0.160
+D_MiniMELF                                       different           0.150
+R_MicroMELF_MMU-0102                             different           0.175
+R_MiniMELF_MMA-0204                              different           0.125
+R_MELF_MMB-0207                                  different           0.175
+D_SOD-123F                                       close               0.100
+SOT-563                                          different           0.125
+CP_Elec_6.3x5.4                                  different           0.200
+CP_Elec_8x10.5                                   different           0.200
+CP_Elec_10x10.5                                  different           0.300
+Crystal_SMD_2016-4Pin_2.0x1.6mm                  different           0.175
+Crystal_SMD_2520-4Pin_2.5x2.0mm                  different           0.125
+Crystal_SMD_3225-4Pin_3.2x2.5mm                  different           0.200
+Crystal_SMD_5032-4Pin_5.0x3.2mm                  different           0.375
 
-close: 42, different: 22, same: 23, not in the library: 1 of 88
+close: 43, different: 34, same: 23, not in the library: 1 of 101

@@ -8,7 +8,8 @@ import re, sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from ipc_pretty import Density, Dim, chip_part, molded_part, qfn, qfp, save, soic  # noqa: E402
+from ipc_pretty import (Density, Dim, can_part, chip_part, crystal, melf_part, molded_part, qfn, qfp, save,  # noqa: E402
+                        soic)  # noqa: E402
 
 D = Dim
 SMALL = dict(body_x=D(1.5, 1.7), body_y=D(2.8, 3.0), span=D(2.6, 3.0), lead_len=D(.3, .6), lead_width=D(.3, .5), pitch=.95)
@@ -62,6 +63,22 @@ def tantalum(name, length, width, tol, lead, lead_width):
         body, body, D(width - tol, width + tol), D(*lead), D(lead_width - .1, lead_width + .1), prefix="CP", density=d)
 
 
+def melf(folder, name, *dims):
+    return folder, name, lambda d: melf_part(*(D(*v) for v in dims), prefix=name[0], density=d)
+
+
+def electrolytic(name, base, span, lead, width, diameter, height):
+    b = D(base - .2, base + .2)
+    return "Capacitor_SMD", f"CP_Elec_{name}", lambda d: can_part(
+        D(span - .3, span + .3), b, b, D(lead - .2, lead + .2), D(*width), can=diameter, height=height, density=d)
+
+
+def ceramic(x, y, tx, ty):
+    code = f"{int(x * 10 + .01)}{int(y * 10 + .01)}"
+    return "Crystal", f"Crystal_SMD_{code}-4Pin_{x:.1f}x{y:.1f}mm", lambda d: crystal(
+        D(x - .1, x + .1), D(y - .1, y + .1), D(tx - .1, tx + .1), D(ty - .1, ty + .1), density=d)
+
+
 PACKAGES = [
     sot("SOT-23", body_x=D(1.2, 1.4), body_y=D(2.8, 3.04), span=D(2.1, 2.64), lead_len=D(.4, .6), lead_width=D(.3, .5),
         pitch=.95, pins=6, omit=(2, 4, 6)),
@@ -98,6 +115,17 @@ PACKAGES = [
     diode("SOD-123", (3.55, 3.85), (2.55, 2.85), (1.50, 1.75), (.15, .45), (.45, .65), leads="gullwing"),
     tantalum("3216-18_Kemet-A", 3.2, 1.6, .2, (.5, 1.0), 1.2), tantalum("3528-21_Kemet-B", 3.5, 2.8, .2, (.5, .9), 2.2),
     tantalum("6032-28_Kemet-C", 6.0, 3.2, .3, (1.0, 1.6), 2.2), tantalum("7343-31_Kemet-D", 7.3, 4.3, .3, (1.0, 1.6), 2.4),
+    # Vishay LL4148 and MELF resistors, Diodes Inc. flat leads, Panasonic capacitors, typical crystals
+    melf("Diode_SMD", "D_MiniMELF", (3.3, 3.7), (1.35, 1.6), (.25, .4)),
+    melf("Resistor_SMD", "R_MicroMELF_MMU-0102", (2.1, 2.2), (1.0, 1.1), (.35, .45)),
+    melf("Resistor_SMD", "R_MiniMELF_MMA-0204", (3.4, 3.6), (1.25, 1.4), (.65, .85)),
+    melf("Resistor_SMD", "R_MELF_MMB-0207", (5.65, 5.8), (2.0, 2.2), (1.0, 1.2)),
+    diode("SOD-123F", (3.3, 3.7), (2.6, 2.8), (1.7, 1.9), (.35, .85), (.8, 1.05), leads="flat"),
+    sot("SOT-563", body_x=D(1.1, 1.3), body_y=D(1.5, 1.7), span=D(1.5, 1.7), lead_len=D(.1, .3), lead_width=D(.15, .3),
+        pitch=.5, pins=6, leads="flat"),
+    electrolytic("6.3x5.4", 6.6, 7.5, 2.4, (.55, .75), 6.3, 5.4),
+    electrolytic("8x10.5", 8.3, 9.7, 3.4, (.7, 1.1), 8, 10.5), electrolytic("10x10.5", 10.3, 11.7, 3.5, (.7, 1.1), 10, 10.5),
+    ceramic(2, 1.6, .6, .5), ceramic(2.5, 2, .75, .65), ceramic(3.2, 2.5, .9, .8), ceramic(5, 3.2, 1.2, 1.0),
 ]
 NUM = r"-?[\d.]+"
 PAD = re.compile(rf'\(pad "([^"]+)" smd \w+\s+\(at ({NUM}) ({NUM})(?: ({NUM}))?\)\s+\(size ({NUM}) ({NUM})\)')

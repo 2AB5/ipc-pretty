@@ -6,12 +6,13 @@ Dimensions were read from the text of each drawing. TI prints row spacing centre
 ADI (former Linear Technology drawings) prints the outer and inner edges. MACOM (application note
 S2083, table 1) gives the pad length L inward from the package edge and lets the copper run on
 outward; there Z is the solderable edge, 0.18 mm outside the package where the solder mask starts.
-MACOM bodies are basic dimensions, so +/-0.10 mm is assumed.
+MACOM bodies are basic dimensions, so +/-0.10 mm is assumed. Vishay prints the gap G, the pad length Y and the
+width X for reflow. Panasonic prints the gap a, the pad length b and the width c. Diodes Inc. prints all edges.
 """
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from ipc_pretty import Density, Dim, plcc, qfn, qfp, save, soic, tab_part
+from ipc_pretty import Density, Dim, can_part, melf_part, molded_part, plcc, qfn, qfp, save, soic, tab_part
 
 
 def centre(c, length, x):
@@ -104,6 +105,23 @@ PARTS = [
     # 3.8 was scaled from the drawing, so take it as +/-0.05.
     ("MACOM", "MAAM-011324 16-lead", qfn, dict(**sq(2.9, 3.1), lead_len=Dim(.265, .285), lead_width=Dim(.24, .26),
      pitch=.5, pins_x=4, pins_y=4, ep=(1.6, 1.6), setback=Dim(.115, .135)), edges(3.8, 2.2, .25)),
+    ("Vishay", "MMU0102 MELF", melf_part, dict(length=Dim(2.1, 2.2), diameter=Dim(1.0, 1.1), terminal=Dim(.35, .45),
+     prefix="R"), edges(2.7, 1.1, 1.3)),
+    ("Vishay", "MMA0204 MELF", melf_part, dict(length=Dim(3.4, 3.6), diameter=Dim(1.25, 1.4), terminal=Dim(.65, .85),
+     prefix="R"), edges(4.1, 1.7, 1.6)),
+    ("Vishay", "MMB0207 MELF", melf_part, dict(length=Dim(5.65, 5.8), diameter=Dim(2.0, 2.2), terminal=Dim(1.0, 1.2),
+     prefix="R"), edges(6.6, 3.2, 2.4)),
+    # Only the largest overall length is given, 7.8 mm; 0.6 mm less is assumed for the smallest.
+    ("Panasonic", "D 6.3x6.1 mm", can_part, dict(span=Dim(7.2, 7.8), body_x=Dim(6.4, 6.8), body_y=Dim(6.4, 6.8),
+     lead_len=Dim(2.2, 2.6), lead_width=Dim(.55, .75), can=6.3, height=6.1), edges(8.2, 1.8, 1.6)),
+    ("Diodes", "SOT563", soic, dict(body_x=Dim(1.1, 1.3), body_y=Dim(1.5, 1.7), span=Dim(1.5, 1.7),
+     lead_len=Dim(.1, .3), lead_width=Dim(.15, .30), pitch=.5, pins=6, style="SOT-563", leads="flat"),
+     edges(1.94, .6, .3)),
+    ("Diodes", "SOD123F", molded_part, dict(span=Dim(3.3, 3.7), body_x=Dim(2.6, 2.8), body_y=Dim(1.7, 1.9),
+     lead_len=Dim(.35, .85), lead_width=Dim(.8, 1.05), leads="flat"), edges(4.2, 1.52, 1.8)),
+    ("Diodes", "POWERDI5060-8 leads", tab_part, dict(span=Dim(6.05, 6.25), body_x=Dim(6.05, 6.25),
+     body_y=Dim(5.05, 5.25), lead_len=Dim(.38, .71), lead_width=Dim(.33, .51), tab_len=Dim(3.99, 4.39),
+     tab_width=Dim(3.9, 4.25), tab_out=0, pitch=1.27, pins=4, leads="nolead"), edges(6.61, 4.07, .61)),
 ]
 
 
