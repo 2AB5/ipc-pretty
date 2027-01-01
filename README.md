@@ -4,7 +4,14 @@ Makes KiCad footprints from datasheet dimensions, using the IPC-7351B equations.
 
 ![The ipc-pretty window](docs/window.png)
 
-Supports QFN, DFN, SOIC, SSOP, TSSOP, QFP, chip parts, LEDs, molded diodes (SMA, SMB, SOD-123), tantalum capacitors, SOT-223, SOT-89, DPAK, SOJ, PLCC and BGA.
+Supports:
+
+- QFN, DFN, SOIC, SSOP, TSSOP, QFP, SOJ, PLCC and BGA
+- SOT-23, SOT-563, SOT-223, SOT-89, DPAK and PowerPAK
+- chip parts, LEDs, diodes (SMA, SMB, SOD-123, SOD-123F) and MELF
+- tantalum and aluminum electrolytic capacitors
+- crystals and oscillators
+
 The footprints work in KiCad 8, 9, 10 and 11.
 
 ## Use it
@@ -48,7 +55,7 @@ Tested on 11.0.0-rc1 on Linux only.
 
 ## Accuracy
 
-The pads were compared with KiCad's own library and with drawings from TI, ADI, MACOM and KEMET. See [docs/NOTES.md](docs/NOTES.md).
+The pads were compared with KiCad's own library and with drawings from TI, ADI, MACOM, KEMET, Vishay, Panasonic and Diodes Inc.. See [docs/NOTES.md](docs/NOTES.md).
 Check every footprint against the datasheet before you order boards.
 
 ## Licence

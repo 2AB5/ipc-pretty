@@ -25,6 +25,14 @@
 - SOT-223, DPAK and D2PAK: leads and tab both use the gullwing goals. The origin is halfway between the lead
   tips and the end of the tab. KiCad puts it at the centre of the body on DPAK and D2PAK.
 - SOT-89: the middle lead runs on into the tab, so its pad reaches the tab pad.
+- PowerPAK and similar parts use the no-lead goals for the leads and the tab. The fingers at the drain end are not
+  drawn separately; the tab pad is one rectangle.
+- Flat leads (SOD-123F, SOT-563) have no heel goal, so the pads are shorter than for gullwing leads. At 0.5 mm pitch
+  density M leaves only 0.05 mm between pads, which gives a warning.
+- Electrolytic capacitors: IPC has larger goals for parts above 10 mm, so the height changes the pads.
+- Crystals and oscillators: the pads reach past the terminals on both outer edges. Pad 1 is at the bottom left, as in
+  the makers' top views and in KiCad's library. Oscillators with 6 pads fit under DFN.
+- The goals for MELF, cans, flat leads and corner terminals were checked against [QEDA](https://github.com/qeda/qeda).
 - J-leads (SOJ, PLCC) have the bend, and so IPC's heel, on the outside. The lead length runs from there to the
   lead tip. Most datasheets give the contact spacing instead; the lead span minus that spacing is close.
 - Checking a footprint: a pad is fine when its outer edge, inner edge and width are between Least and Most,
@@ -72,9 +80,10 @@ The pad sizes listed for KiCad in `results/` come from KiCad's footprint library
 
     python tools/common_packages.py <kicad footprints folder>
 
-compares 88 common packages, built from JEDEC limits, with KiCad's library; the output is in
+compares 101 common packages, built from JEDEC limits, with KiCad's library; the output is in
 `results/common.txt`. Loose lead tolerances give long pads: SC-70 is 0.2 mm longer at the heel than
-KiCad's, which starts from a tighter drawing.
+KiCad's, which starts from a tighter drawing. The crystals use typical terminal sizes, because these differ from
+maker to maker.
 
 ## A whole board
 
@@ -106,13 +115,16 @@ warns about. With KiCad's default 0.2 mm clearance, fine-pitch parts are reporte
 
     python tools/compare_vendor.py
 
-compares 27 TI, ADI and MACOM packages with the makers' own land patterns; the output is
+compares 34 TI, ADI, MACOM, Vishay, Panasonic and Diodes Inc. packages with the makers' own land patterns; the output is
 in `results/vendor.txt`. No-lead makers print shorter toes than IPC nominal, so `--density L` is the
 closest match there. On SOIC the heel is much longer than TI's, because IPC allows for the whole
 0.4 to 1.27 mm lead length range.
 
 SOT-223 and DPAK agree with TI within 0.05 mm at the outer edges and in width. TI's SOT-89 and PLCC pads
 are larger than ours, by 0.55 and 0.20 mm over the outer edges.
+
+Vishay's MELF pads agree within 0.10 mm in gap and width; for the two smaller sizes the outer edges match density L.
+Panasonic's pads for a 6.3 mm capacitor have our width but are 0.6 mm shorter over the outer edges.
 
 For set-back terminals, IPC gives pads that stay near the terminal. MACOM's MAAM-011324 datasheet
 draws pads about 0.45 mm longer at each end, so follow the datasheet if you need that part's RF layout.
