@@ -53,7 +53,7 @@ Dimensions are min:max in mm. `python -m ipc_pretty --help` lists the packages, 
 Download `ipc-pretty-pcm.zip` from the [releases page](https://github.com/2AB5/ipc-pretty/releases) and don't unzip it.
 In KiCad, open the Plugin and Content Manager, click Install from File and pick the zip.
 Then turn on the KiCad API in Preferences > Plugins and restart.
-The packages are then under File > Create Footprint in the Footprint Editor.
+Click the ipc-pretty button in the Footprint Editor toolbar, or use File > Create Footprint. With the PCB Editor open, only the menu works.
 The 3D model is stored inside the footprint.
 Tested on 11.0.0-rc1 on Windows and Linux.
 

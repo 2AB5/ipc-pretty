@@ -6,6 +6,16 @@
     "runtime": {"type": "python", "min_version": "3.9"},
     "actions": [
         {
+            "identifier": "open",
+            "scopes": ["footprint"],
+            "name": "IPC footprint wizards",
+            "description": "Opens the list of footprint wizards",
+            "show-button": true,
+            "entrypoint": "open_wizard.py",
+            "icons-light": ["icon-24.png", "icon-48.png"],
+            "icons-dark": ["icon-24.png", "icon-48.png"]
+        },
+        {
             "identifier": "qfn",
             "scopes": ["footprint_wizard"],
             "name": "IPC-7351 QFN / DFN",

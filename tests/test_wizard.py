@@ -29,8 +29,11 @@ def generate(family, **changes):
 
 
 def test_every_action_has_a_family():
-    assert [a["identifier"] for a in PLUGIN["actions"]] == FAMILIES
-    assert all(a["scopes"] == ["footprint_wizard"] for a in PLUGIN["actions"])
+    button, *wizards = PLUGIN["actions"]
+    assert button["scopes"] == ["footprint"] and button["show-button"]
+    assert all((ROOT / "kicad_plugin" / icon).is_file() for icon in button["icons-light"] + button["icons-dark"])
+    assert [a["identifier"] for a in wizards] == FAMILIES
+    assert all(a["scopes"] == ["footprint_wizard"] for a in wizards)
     # KiCad 11.0.0-rc1 puts "args" before the script, so Python takes them as its own options.
     assert not any("args" in a for a in PLUGIN["actions"])
 
